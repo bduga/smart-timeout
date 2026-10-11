@@ -120,4 +120,24 @@ class ScreenTimeoutManagerTest {
         fakeSettingsAdapter.isPowerSave = true
         assertTrue(manager.isPowerSaveActive())
     }
+
+    @Test
+    fun timeoutOptions_debugBuildIncludes5Seconds() {
+        val batteryDebug = TimeoutOption.getBatteryOptions(isDebug = true)
+        val chargingDebug = TimeoutOption.getChargingOptions(isDebug = true)
+
+        assertTrue(batteryDebug.any { it.timeoutMs == 5_000 })
+        assertTrue(chargingDebug.any { it.timeoutMs == 5_000 })
+        assertEquals(5_000, batteryDebug.first().timeoutMs)
+        assertEquals(5_000, chargingDebug.first().timeoutMs)
+    }
+
+    @Test
+    fun timeoutOptions_releaseBuildExcludes5Seconds() {
+        val batteryRelease = TimeoutOption.getBatteryOptions(isDebug = false)
+        val chargingRelease = TimeoutOption.getChargingOptions(isDebug = false)
+
+        assertFalse(batteryRelease.any { it.timeoutMs == 5_000 })
+        assertFalse(chargingRelease.any { it.timeoutMs == 5_000 })
+    }
 }

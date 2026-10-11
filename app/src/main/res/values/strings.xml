@@ -49,6 +49,7 @@
     <string name="revert_baseline_defaults_action">Revert to System Baseline Defaults</string>
 
     <!-- Preset Timeout Labels -->
+    <string name="timeout_5_seconds">5 seconds</string>
     <string name="timeout_15_seconds">15 seconds</string>
     <string name="timeout_30_seconds">30 seconds</string>
     <string name="timeout_1_minute">1 minute</string>

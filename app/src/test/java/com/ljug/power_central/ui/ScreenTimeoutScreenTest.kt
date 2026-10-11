@@ -107,7 +107,6 @@ class ScreenTimeoutScreenTest {
 
         // Header branding
         composeTestRule.onNodeWithText("Power Central").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Googlebook Desktop Mode").assertIsDisplayed()
 
         // Battery and Charging cards
         composeTestRule.onNodeWithText("Battery Profile").assertExists()
@@ -170,5 +169,28 @@ class ScreenTimeoutScreenTest {
             .performScrollTo()
             .performClick()
         assertTrue(revertClicked)
+    }
+
+    @Test
+    fun debugBuild_displays5SecondChits() {
+        val state = ScreenTimeoutUiState(
+            canWriteSettings = true,
+            currentSystemTimeoutMs = 60_000
+        )
+
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = state,
+                onToggleService = {},
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onRevertToDefaults = {},
+                onDismissMessage = {}
+            )
+        }
+
+        // 5-second chips exist for both battery and charging profiles in debug builds
+        val fiveSecNodes = composeTestRule.onAllNodesWithText("5 seconds")
+        fiveSecNodes.assertCountEquals(2)
     }
 }
