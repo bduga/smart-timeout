@@ -2,7 +2,7 @@
 <resources>
     <!-- Application Branding -->
     <string name="app_name">Power Central</string>
-    <string name="desktop_mode_subtitle">Googlebook Desktop Mode</string>
+    <string name="desktop_mode_subtitle">Googlebook Power Management</string>
 
     <!-- General Actions -->
     <string name="action_ok">OK</string>
