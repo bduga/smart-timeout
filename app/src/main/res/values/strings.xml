@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Application Branding -->
+    <string name="app_name">Power Central</string>
+    <string name="desktop_mode_subtitle">Googlebook Desktop Mode</string>
+
+    <!-- General Actions -->
+    <string name="action_ok">OK</string>
+    <string name="action_stand_down">Stand Down</string>
+
+    <!-- Permission Onboarding -->
+    <string name="permission_required_title">Permission Required</string>
+    <string name="permission_required_desc">Android requires system write permission to dynamically update the display screen off timeout based on power state.</string>
+    <string name="grant_permission_action">Grant System Write Permission</string>
+    <string name="uneditable_permission_required">Uneditable • Grant Write Settings permission</string>
+
+    <!-- Status Hero Card -->
+    <string name="dynamic_management_title">Dynamic Management</string>
+    <string name="service_active_status">Active • Background Sync Running</string>
+    <string name="service_inactive_status">Inactive • Stood down</string>
+    <string name="power_state_label">POWER STATE</string>
+    <string name="active_timeout_label">ACTIVE TIMEOUT</string>
+
+    <!-- Power Sources -->
+    <string name="power_source_on_battery">On Battery</string>
+    <string name="power_source_plugged_ac">Plugged In (AC)</string>
+    <string name="power_source_plugged_usb">Plugged In (USB)</string>
+    <string name="power_source_plugged_wireless">Plugged In (Wireless)</string>
+    <string name="power_source_plugged_general">Plugged In (Power Connected)</string>
+    <string name="power_source_unknown">Unknown</string>
+
+    <!-- OS Policy & Fail-safes -->
+    <string name="os_policy_notices_title">OS Policy Notices (No Step-on-Toes)</string>
+    <string name="stay_awake_conflict_notice">Developer Option \'Stay Awake\' is active for this charging source. The screen will stay on indefinitely while plugged in regardless of timeout.</string>
+    <string name="power_saver_active_notice">Battery Saver is ON. The system power manager enforces an aggressive display timeout that supersedes custom profiles.</string>
+
+    <!-- Battery Profile -->
+    <string name="battery_profile_title">Battery Profile</string>
+    <string name="battery_profile_desc">Applied when unplugged and running on battery</string>
+
+    <!-- Charging Profile -->
+    <string name="charging_profile_title">Charging Profile</string>
+    <string name="charging_profile_desc">Applied when connected to AC/USB/Wireless charger</string>
+
+    <!-- Baseline Cache & Defaults -->
+    <string name="cached_state_title">Cached State &amp; Baseline Loop</string>
+    <string name="baseline_none_cached">None (Baseline timeout will be captured upon activation)</string>
+    <string name="cached_baseline_timeout_format">Cached system baseline timeout: %1$s</string>
+    <string name="revert_baseline_defaults_action">Revert to System Baseline Defaults</string>
+
+    <!-- Preset Timeout Labels -->
+    <string name="timeout_15_seconds">15 seconds</string>
+    <string name="timeout_30_seconds">30 seconds</string>
+    <string name="timeout_1_minute">1 minute</string>
+    <string name="timeout_2_minutes">2 minutes</string>
+    <string name="timeout_5_minutes">5 minutes</string>
+    <string name="timeout_10_minutes">10 minutes</string>
+    <string name="timeout_30_minutes">30 minutes</string>
+    <string name="timeout_1_hour">1 hour</string>
+    <string name="timeout_24_hours_indefinite">24 hours (Indefinite)</string>
+    <string name="duration_indefinite_24h">Indefinite (24h)</string>
+    <string name="duration_hours_format">%1$dh</string>
+    <string name="duration_minutes_format">%1$dm</string>
+    <string name="duration_seconds_format">%1$ds</string>
+
+    <!-- Foreground Service & Notifications -->
+    <string name="notification_channel_name">Screen Timeout Service</string>
+    <string name="notification_channel_desc">Monitors power state and synchronizes display timeout</string>
+    <string name="notification_title_format">Screen Timeout: %1$s</string>
+    <string name="notification_content_format">State: %1$s | Dynamic Sync Active</string>
+    <string name="msg_write_permission_required">Write Settings permission is required</string>
+    <string name="msg_defaults_restored">System default timeout restored</string>
+    <string name="msg_defaults_restore_failed">Failed to restore defaults</string>
+</resources>

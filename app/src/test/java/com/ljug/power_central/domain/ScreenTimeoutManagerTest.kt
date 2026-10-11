@@ -1,0 +1,123 @@
+package com.ljug.power_central.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class ScreenTimeoutManagerTest {
+
+    private lateinit var fakeSettingsAdapter: FakeSystemSettingsAdapter
+    private lateinit var fakePreferences: FakeTimeoutPreferences
+    private lateinit var manager: ScreenTimeoutManager
+
+    @Before
+    fun setUp() {
+        fakeSettingsAdapter = FakeSystemSettingsAdapter(
+            initialTimeout = 30_000, // 30s default
+            canWrite = true
+        )
+        fakePreferences = FakeTimeoutPreferences(
+            batteryTimeoutVal = 60_000,    // 1m
+            chargingTimeoutVal = 600_000,  // 10m
+            serviceEnabledVal = true
+        )
+        manager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences)
+    }
+
+    @Test
+    fun cachedStateLoop_cachesOriginalTimeoutBeforeWritingNewValue() {
+        // Given initial system timeout of 30,000ms and no prior cache
+        assertFalse(fakePreferences.hasInitialSystemTimeout())
+
+        // When dynamic service starts / activates charging profile
+        val success = manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+
+        assertTrue(success)
+        // Verify original 30,000 was cached in preferences
+        assertTrue(fakePreferences.hasInitialSystemTimeout())
+        assertEquals(30_000, fakePreferences.getInitialSystemTimeout())
+
+        // Verify charging timeout (600,000) was applied to system
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun standDown_restoresCachedInitialTimeout() {
+        // Activate dynamic management and switch to charging
+        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+
+        // When service stands down / stops
+        val restored = manager.standDownAndRestore()
+
+        assertTrue(restored)
+        // System timeout must be restored back to original 30,000ms
+        assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun revertToSystemDefaults_restoresSettingAndClearsCache() {
+        // Activate dynamic management
+        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertTrue(fakePreferences.hasInitialSystemTimeout())
+
+        // When user explicitly reverts to system defaults
+        val reverted = manager.revertToSystemDefaults()
+
+        assertTrue(reverted)
+        assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertFalse(fakePreferences.hasInitialSystemTimeout())
+        assertFalse(fakePreferences.isServiceEnabled())
+    }
+
+    @Test
+    fun powerTransitions_switchesBetweenBatteryAndChargingProfiles() {
+        // Disconnected (Battery)
+        manager.applyPowerProfile(isCharging = false, pluggedType = 0)
+        assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
+
+        // Connected (AC Charging)
+        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+
+        // Disconnected again (Battery)
+        manager.applyPowerProfile(isCharging = false, pluggedType = 0)
+        assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun permissionDenied_doesNotAlterSystemTimeout() {
+        fakeSettingsAdapter.canWrite = false
+
+        val success = manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+
+        assertFalse(success)
+        assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun stayOnWhilePluggedIn_detectedAsConflictWhenPluggedIn() {
+        // Bit 1 = AC plugged in
+        fakeSettingsAdapter.stayOnFlags = 1
+
+        // On battery: no conflict
+        val batteryConflict = manager.checkStayAwakeConflict(isCharging = false, pluggedType = 0)
+        assertFalse(batteryConflict)
+
+        // On AC charger: conflict detected
+        val chargingConflict = manager.checkStayAwakeConflict(isCharging = true, pluggedType = 1)
+        assertTrue(chargingConflict)
+    }
+
+    @Test
+    fun powerSaveMode_detectedProperly() {
+        fakeSettingsAdapter.isPowerSave = false
+        assertFalse(manager.isPowerSaveActive())
+
+        fakeSettingsAdapter.isPowerSave = true
+        assertTrue(manager.isPowerSaveActive())
+    }
+}
