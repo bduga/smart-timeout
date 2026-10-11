@@ -13,6 +13,8 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
 import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
@@ -27,6 +29,8 @@ class ScreenTimeoutService : Service() {
     private lateinit var settingsAdapter: AndroidSystemSettingsAdapter
 
     private var powerStateReceiver: BroadcastReceiver? = null
+    private var lastChargingState: Boolean? = null
+    private var lastPluggedType: Int? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -51,18 +55,31 @@ class ScreenTimeoutService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent?.action == ACTION_SYNC_STATE) {
+            if (preferences.isServiceEnabled()) {
+                syncTimeoutToCurrentPowerState(force = true)
+            }
+            return START_STICKY
+        }
+
         preferences.setServiceEnabled(true)
 
         // Evaluate instantaneous power state and apply profile
-        syncTimeoutToCurrentPowerState()
+        syncTimeoutToCurrentPowerState(force = true)
 
         return START_STICKY
     }
 
-    private fun syncTimeoutToCurrentPowerState() {
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(this)
+    private fun syncTimeoutToCurrentPowerState(triggeredIntent: Intent? = null, force: Boolean = false) {
+        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent)
+        if (!force && batteryInfo.isCharging == lastChargingState && batteryInfo.pluggedType == lastPluggedType) {
+            return
+        }
+        lastChargingState = batteryInfo.isCharging
+        lastPluggedType = batteryInfo.pluggedType
+
         manager.applyPowerProfile(batteryInfo.isCharging, batteryInfo.pluggedType)
-        updateForegroundNotification(batteryInfo.pluggedSourceDescription)
+        updateForegroundNotification(batteryInfo.getDescription(this))
     }
 
     private fun registerPowerReceiver() {
@@ -72,8 +89,9 @@ class ScreenTimeoutService : Service() {
                     when (intent?.action) {
                         Intent.ACTION_POWER_CONNECTED,
                         Intent.ACTION_POWER_DISCONNECTED,
+                        Intent.ACTION_BATTERY_CHANGED,
                         PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
-                            syncTimeoutToCurrentPowerState()
+                            syncTimeoutToCurrentPowerState(intent)
                         }
                     }
                 }
@@ -81,9 +99,19 @@ class ScreenTimeoutService : Service() {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_POWER_CONNECTED)
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
+                addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             }
-            registerReceiver(powerStateReceiver, filter)
+            try {
+                ContextCompat.registerReceiver(
+                    this,
+                    powerStateReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+            } catch (e: Exception) {
+                // Ignore if unable to register
+            }
         }
     }
 
@@ -92,8 +120,8 @@ class ScreenTimeoutService : Service() {
         val timeoutDesc = TimeoutOption.formatDuration(this, currentTimeoutMs)
 
         val notification = buildNotification(
-            title = getString(com.ljug.power_central.R.string.notification_title_format, timeoutDesc),
-            content = getString(com.ljug.power_central.R.string.notification_content_format, powerDesc)
+            title = getString(R.string.notification_title_format, timeoutDesc),
+            content = getString(R.string.notification_content_format, powerDesc)
         )
         startForeground(NOTIFICATION_ID, notification)
     }
@@ -127,7 +155,7 @@ class ScreenTimeoutService : Service() {
             .setContentIntent(openAppPendingIntent)
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
-                getString(com.ljug.power_central.R.string.action_stand_down),
+                getString(R.string.action_stand_down),
                 stopPendingIntent
             )
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -139,10 +167,10 @@ class ScreenTimeoutService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                getString(com.ljug.power_central.R.string.notification_channel_name),
+                getString(R.string.notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = getString(com.ljug.power_central.R.string.notification_channel_desc)
+                description = getString(R.string.notification_channel_desc)
                 setShowBadge(false)
             }
             val manager = getSystemService(NotificationManager::class.java)
@@ -171,6 +199,7 @@ class ScreenTimeoutService : Service() {
         const val CHANNEL_ID = "screen_timeout_monitor_channel"
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP_SERVICE = "com.ljug.power_central.ACTION_STOP_SERVICE"
+        const val ACTION_SYNC_STATE = "com.ljug.power_central.ACTION_SYNC_STATE"
 
         fun start(context: Context) {
             val intent = Intent(context, ScreenTimeoutService::class.java)
@@ -186,6 +215,24 @@ class ScreenTimeoutService : Service() {
                 action = ACTION_STOP_SERVICE
             }
             context.startService(intent)
+        }
+
+        fun sync(context: Context) {
+            val prefs = SharedPrefsScreenTimeoutPreferences(context)
+            if (!prefs.isServiceEnabled()) return
+
+            val intent = Intent(context, ScreenTimeoutService::class.java).apply {
+                action = ACTION_SYNC_STATE
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (e: Exception) {
+                // Ignore
+            }
         }
     }
 }
