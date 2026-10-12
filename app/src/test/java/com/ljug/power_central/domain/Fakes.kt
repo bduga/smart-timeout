@@ -75,3 +75,28 @@ class FakeTimeoutPreferences(
         lastAppliedProfileVal = profile
     }
 }
+
+class FakeActionLogRepository : ActionLogRepository {
+    val recordedLogs = mutableListOf<ActionLogEntry>()
+    private val _logsFlow = kotlinx.coroutines.flow.MutableStateFlow<List<ActionLogEntry>>(emptyList())
+
+    override fun logAction(action: String, reason: String) {
+        val entry = ActionLogEntry(
+            id = java.util.UUID.randomUUID().toString(),
+            timestamp = System.currentTimeMillis(),
+            action = action,
+            reason = reason
+        )
+        recordedLogs.add(0, entry)
+        _logsFlow.value = recordedLogs.toList()
+    }
+
+    override fun getLogs(): List<ActionLogEntry> = recordedLogs.toList()
+
+    override fun observeLogs(): kotlinx.coroutines.flow.Flow<List<ActionLogEntry>> = _logsFlow
+
+    override fun clearLogs() {
+        recordedLogs.clear()
+        _logsFlow.value = emptyList()
+    }
+}

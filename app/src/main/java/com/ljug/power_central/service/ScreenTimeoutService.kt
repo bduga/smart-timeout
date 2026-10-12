@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
 import com.ljug.power_central.data.PowerStateHelper
+import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
 import com.ljug.power_central.domain.ScreenTimeoutManager
 import com.ljug.power_central.domain.TimeoutOption
@@ -37,7 +38,8 @@ class ScreenTimeoutService : Service() {
         super.onCreate()
         settingsAdapter = AndroidSystemSettingsAdapter(this)
         preferences = SharedPrefsScreenTimeoutPreferences(this)
-        manager = ScreenTimeoutManager(settingsAdapter, preferences)
+        val actionLogRepository = SharedPrefsActionLogRepository(this)
+        manager = ScreenTimeoutManager(settingsAdapter, preferences, actionLogRepository)
 
         createNotificationChannel()
         registerPowerReceiver()
@@ -86,7 +88,33 @@ class ScreenTimeoutService : Service() {
         lastPluggedType = batteryInfo.pluggedType
         lastPowerSaveState = isPowerSave
 
-        manager.applyPowerProfile(batteryInfo.isCharging, batteryInfo.pluggedType, isPowerSave = isPowerSave)
+        val targetTimeoutMs = when {
+            batteryInfo.isCharging -> preferences.getChargingTimeout()
+            isPowerSave -> preferences.getPowerSaveTimeout()
+            else -> preferences.getBatteryTimeout()
+        }
+        val formattedTimeout = TimeoutOption.formatDuration(this, targetTimeoutMs)
+        val actionText = getString(R.string.log_action_timeout_set, formattedTimeout)
+
+        val reasonText = when {
+            batteryInfo.isCharging -> getString(R.string.log_reason_power_connected, batteryInfo.getDescription(this))
+            isPowerSave -> getString(R.string.log_reason_power_saver_enabled)
+            else -> getString(R.string.log_reason_power_disconnected)
+        }
+
+        val initialTimeout = if (!preferences.hasInitialSystemTimeout()) settingsAdapter.getScreenOffTimeout() else -1
+        val baselineText = if (initialTimeout != -1) {
+            getString(R.string.log_action_baseline_captured, TimeoutOption.formatDuration(this, initialTimeout))
+        } else null
+
+        manager.applyPowerProfile(
+            isCharging = batteryInfo.isCharging,
+            pluggedType = batteryInfo.pluggedType,
+            isPowerSave = isPowerSave,
+            actionDesc = actionText,
+            reasonDesc = reasonText,
+            baselineCaptureDesc = baselineText
+        )
 
         val desc = when {
             batteryInfo.isCharging -> batteryInfo.getDescription(this)
@@ -194,7 +222,15 @@ class ScreenTimeoutService : Service() {
 
     override fun onDestroy() {
         // Cached State Loop: Stand down and restore user baseline timeout
-        manager.standDownAndRestore()
+        val initialTimeout = if (preferences.hasInitialSystemTimeout()) preferences.getInitialSystemTimeout() else -1
+        val restoreAction = if (initialTimeout != -1) {
+            getString(R.string.log_action_baseline_restored, TimeoutOption.formatDuration(this, initialTimeout))
+        } else null
+
+        manager.standDownAndRestore(
+            actionDesc = restoreAction,
+            reasonDesc = getString(R.string.log_reason_service_stand_down)
+        )
 
         powerStateReceiver?.let {
             try {

@@ -6,7 +6,8 @@ package com.ljug.power_central.domain
  */
 class ScreenTimeoutManager(
     private val systemSettingsAdapter: SystemSettingsAdapter,
-    private val preferences: ScreenTimeoutPreferences
+    private val preferences: ScreenTimeoutPreferences,
+    private val actionLogRepository: ActionLogRepository? = null
 ) {
 
     /**
@@ -16,7 +17,10 @@ class ScreenTimeoutManager(
     fun applyPowerProfile(
         isCharging: Boolean,
         pluggedType: Int = 0,
-        isPowerSave: Boolean = isPowerSaveActive()
+        isPowerSave: Boolean = isPowerSaveActive(),
+        actionDesc: String? = null,
+        reasonDesc: String? = null,
+        baselineCaptureDesc: String? = null
     ): Boolean {
         if (!systemSettingsAdapter.canWriteSettings()) {
             return false
@@ -26,6 +30,11 @@ class ScreenTimeoutManager(
         if (!preferences.hasInitialSystemTimeout()) {
             val currentSystemTimeout = systemSettingsAdapter.getScreenOffTimeout()
             preferences.setInitialSystemTimeout(currentSystemTimeout)
+            val captureAction = baselineCaptureDesc ?: "Captured baseline timeout (${currentSystemTimeout / 1000}s)"
+            actionLogRepository?.logAction(
+                action = captureAction,
+                reason = "Initial baseline capture"
+            )
         }
 
         val targetTimeout = when {
@@ -43,6 +52,13 @@ class ScreenTimeoutManager(
         val success = systemSettingsAdapter.setScreenOffTimeout(targetTimeout)
         if (success) {
             preferences.setLastAppliedProfile(profileName)
+            val action = actionDesc ?: "Timeout set to ${targetTimeout / 1000}s"
+            val reason = reasonDesc ?: when {
+                isCharging -> "Power connected"
+                isPowerSave -> "Power Saver enabled"
+                else -> "On battery"
+            }
+            actionLogRepository?.logAction(action, reason)
         }
         return success
     }
@@ -50,13 +66,22 @@ class ScreenTimeoutManager(
     /**
      * Stands down the dynamic timeout management and restores the user's cached baseline timeout.
      */
-    fun standDownAndRestore(): Boolean {
+    fun standDownAndRestore(
+        actionDesc: String? = null,
+        reasonDesc: String? = null
+    ): Boolean {
         if (!systemSettingsAdapter.canWriteSettings()) {
             return false
         }
         if (preferences.hasInitialSystemTimeout()) {
             val initialTimeout = preferences.getInitialSystemTimeout()
-            return systemSettingsAdapter.setScreenOffTimeout(initialTimeout)
+            val success = systemSettingsAdapter.setScreenOffTimeout(initialTimeout)
+            if (success) {
+                val action = actionDesc ?: "Restored baseline timeout (${initialTimeout / 1000}s)"
+                val reason = reasonDesc ?: "Dynamic management stood down"
+                actionLogRepository?.logAction(action, reason)
+            }
+            return success
         }
         return false
     }
@@ -65,11 +90,18 @@ class ScreenTimeoutManager(
      * Explicit user mechanism to revert back to system defaults, clearing all caches
      * and disabling the dynamic service.
      */
-    fun revertToSystemDefaults(): Boolean {
-        val restored = standDownAndRestore()
+    fun revertToSystemDefaults(
+        actionDesc: String? = null,
+        reasonDesc: String? = null
+    ): Boolean {
+        val restored = standDownAndRestore(actionDesc = actionDesc, reasonDesc = reasonDesc)
         preferences.clearInitialSystemTimeout()
         preferences.setServiceEnabled(false)
         preferences.setLastAppliedProfile(null)
+        actionLogRepository?.logAction(
+            action = actionDesc ?: "Reverted to system baseline defaults",
+            reason = reasonDesc ?: "User requested revert"
+        )
         return restored || !systemSettingsAdapter.canWriteSettings()
     }
 

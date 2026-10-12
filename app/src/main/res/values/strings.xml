@@ -79,4 +79,36 @@
 
     <!-- Settings Footer Notice -->
     <string name="screen_timeout_battery_notice">Longer screen timeout will use more battery.</string>
+
+    <!-- Activity Log -->
+    <string name="action_log_title">Activity Log</string>
+    <string name="action_log_button_desc">View Activity Log</string>
+    <string name="action_log_empty_title">No activity recorded yet</string>
+    <string name="action_log_empty_desc">Actions such as power connections, power saver toggles, and timeout adjustments will be recorded here.</string>
+    <string name="action_log_clear">Clear Log</string>
+    <string name="action_close">Close</string>
+    <string name="action_log_reason_prefix">Reason: %1$s</string>
+    <string name="action_log_entry_count">%1$d recent actions</string>
+
+    <!-- Log Actions -->
+    <string name="log_action_timeout_set">Timeout set to %1$s</string>
+    <string name="log_action_baseline_captured">Captured baseline timeout (%1$s)</string>
+    <string name="log_action_baseline_restored">Restored baseline timeout (%1$s)</string>
+    <string name="log_action_defaults_reverted">Reverted to system baseline defaults</string>
+    <string name="log_action_service_enabled">Dynamic management enabled</string>
+    <string name="log_action_service_disabled">Dynamic management disabled</string>
+    <string name="log_action_battery_preset_changed">Battery profile preset changed to %1$s</string>
+    <string name="log_action_power_saver_preset_changed">Power Saver profile preset changed to %1$s</string>
+    <string name="log_action_charging_preset_changed">Charging profile preset changed to %1$s</string>
+
+    <!-- Log Reasons -->
+    <string name="log_reason_power_connected">Power connected (%1$s)</string>
+    <string name="log_reason_power_disconnected">Power disconnected (Running on battery)</string>
+    <string name="log_reason_power_saver_enabled">Power Saver mode activated</string>
+    <string name="log_reason_power_saver_disabled">Power Saver mode deactivated</string>
+    <string name="log_reason_user_toggle">User toggle</string>
+    <string name="log_reason_user_selection">User selection</string>
+    <string name="log_reason_service_stand_down">Dynamic management stood down</string>
+    <string name="log_reason_service_start">Dynamic management started</string>
+    <string name="log_reason_initial_capture">Initial baseline loop capture</string>
 </resources>

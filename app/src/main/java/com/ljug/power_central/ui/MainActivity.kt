@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
                     onSetBatteryTimeout = viewModel::setBatteryTimeout,
                     onSetPowerSaveTimeout = viewModel::setPowerSaveTimeout,
                     onSetChargingTimeout = viewModel::setChargingTimeout,
+                    onClearLogs = viewModel::clearLogs,
                     onDismissMessage = viewModel::dismissUserMessage
                 )
             }

@@ -176,4 +176,52 @@ class ScreenTimeoutManagerTest {
         assertFalse(batteryRelease.any { it.timeoutMs == 5_000 })
         assertFalse(chargingRelease.any { it.timeoutMs == 5_000 })
     }
+
+    @Test
+    fun actionLogging_recordsBaselineCaptureAndProfileApplication() {
+        val fakeLogger = FakeActionLogRepository()
+        val loggingManager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences, fakeLogger)
+
+        // Initial apply captures baseline and applies profile
+        loggingManager.applyPowerProfile(
+            isCharging = true,
+            pluggedType = 1,
+            actionDesc = "Timeout set to 10m",
+            reasonDesc = "Power connected (AC)",
+            baselineCaptureDesc = "Captured baseline timeout (30s)"
+        )
+
+        val logs = fakeLogger.getLogs()
+        // Most recent first: [0] is Timeout set to 10m, [1] is Captured baseline timeout (30s)
+        assertEquals(2, logs.size)
+        assertEquals("Timeout set to 10m", logs[0].action)
+        assertEquals("Power connected (AC)", logs[0].reason)
+        assertEquals("Captured baseline timeout (30s)", logs[1].action)
+    }
+
+    @Test
+    fun actionLogging_recordsStandDownAndRevert() {
+        val fakeLogger = FakeActionLogRepository()
+        val loggingManager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences, fakeLogger)
+
+        loggingManager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        fakeLogger.clearLogs()
+
+        loggingManager.standDownAndRestore(
+            actionDesc = "Restored baseline timeout (30s)",
+            reasonDesc = "Dynamic management stood down"
+        )
+        val standDownLogs = fakeLogger.getLogs()
+        assertEquals(1, standDownLogs.size)
+        assertEquals("Restored baseline timeout (30s)", standDownLogs[0].action)
+        assertEquals("Dynamic management stood down", standDownLogs[0].reason)
+
+        fakeLogger.clearLogs()
+        loggingManager.revertToSystemDefaults(
+            actionDesc = "Reverted to baseline defaults",
+            reasonDesc = "User requested revert"
+        )
+        val revertLogs = fakeLogger.getLogs()
+        assertTrue(revertLogs.any { it.action == "Reverted to baseline defaults" })
+    }
 }

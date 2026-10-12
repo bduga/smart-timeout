@@ -3,6 +3,7 @@ package com.ljug.power_central.ui
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ljug.power_central.domain.ActionLogEntry
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -206,5 +207,81 @@ class ScreenTimeoutScreenTest {
         composeTestRule.onNodeWithText("Longer screen timeout will use more battery.")
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun activityLog_emptyPopoverDisplaysFriendlyState() {
+        val state = ScreenTimeoutUiState(
+            canWriteSettings = true,
+            actionLogs = emptyList()
+        )
+
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = state,
+                onToggleService = {},
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onDismissMessage = {}
+            )
+        }
+
+        // Click activity log button in TopAppBar
+        composeTestRule.onNodeWithTag("action_log_button").performClick()
+
+        // Check dialog title and empty state message
+        composeTestRule.onNodeWithText("Activity Log").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No activity recorded yet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Close").assertIsDisplayed()
+    }
+
+    @Test
+    fun activityLog_displaysActionsAndInvokesClear() {
+        var clearCalled = false
+        val state = ScreenTimeoutUiState(
+            canWriteSettings = true,
+            actionLogs = listOf(
+                ActionLogEntry(
+                    id = "1",
+                    timestamp = 1700000000000L,
+                    action = "Timeout set to 10m",
+                    reason = "Power connected (AC)"
+                ),
+                ActionLogEntry(
+                    id = "2",
+                    timestamp = 1699999000000L,
+                    action = "Restored baseline timeout (30s)",
+                    reason = "Dynamic management stood down"
+                )
+            )
+        )
+
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = state,
+                onToggleService = {},
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onClearLogs = { clearCalled = true },
+                onDismissMessage = {}
+            )
+        }
+
+        // Open popover
+        composeTestRule.onNodeWithTag("action_log_button").performClick()
+
+        // Verify title & count
+        composeTestRule.onNodeWithText("Activity Log").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2 recent actions").assertIsDisplayed()
+
+        // Verify actions & reasons
+        composeTestRule.onNodeWithText("Timeout set to 10m").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reason: Power connected (AC)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Restored baseline timeout (30s)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reason: Dynamic management stood down").assertIsDisplayed()
+
+        // Verify Clear Log button
+        composeTestRule.onNodeWithText("Clear Log").assertIsDisplayed().performClick()
+        assertTrue(clearCalled)
     }
 }
