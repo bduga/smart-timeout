@@ -37,7 +37,6 @@ fun ScreenTimeoutScreen(
     onSetBatteryTimeout: (Int) -> Unit,
     onSetPowerSaveTimeout: (Int) -> Unit = {},
     onSetChargingTimeout: (Int) -> Unit,
-    onRevertToDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -154,10 +153,6 @@ fun ScreenTimeoutScreen(
                             enabled = state.canWriteSettings,
                             onSelectTimeout = onSetChargingTimeout
                         )
-                        DefaultsAndCacheCard(
-                            state = state,
-                            onRevertToDefaults = onRevertToDefaults
-                        )
                         ScreenTimeoutFooter()
                     }
                 }
@@ -193,10 +188,6 @@ fun ScreenTimeoutScreen(
                         selectedTimeoutMs = state.chargingTimeoutMs,
                         enabled = state.canWriteSettings,
                         onSelectTimeout = onSetChargingTimeout
-                    )
-                    DefaultsAndCacheCard(
-                        state = state,
-                        onRevertToDefaults = onRevertToDefaults
                     )
                     ScreenTimeoutFooter()
                 }
@@ -288,7 +279,7 @@ fun StatusHeroCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = stringResource(R.string.dynamic_management_title),
                         style = MaterialTheme.typography.titleMedium,
@@ -302,6 +293,17 @@ fun StatusHeroCard(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.isServiceRunning) Color(0xFF00C853) else MaterialTheme.colorScheme.outline
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val cachedText = if (state.hasCachedInitialTimeout) {
+                        TimeoutOption.formatDuration(context, state.initialCachedTimeoutMs)
+                    } else {
+                        stringResource(R.string.baseline_none_cached)
+                    }
+                    Text(
+                        text = stringResource(R.string.cached_baseline_timeout_format, cachedText),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Switch(
@@ -690,70 +692,6 @@ fun ChargingProfileCard(
                         shape = RoundedCornerShape(10.dp)
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun DefaultsAndCacheCard(
-    state: ScreenTimeoutUiState,
-    onRevertToDefaults: () -> Unit
-) {
-    val context = LocalContext.current
-    OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.cached_state_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            val cachedText = if (state.hasCachedInitialTimeout) {
-                TimeoutOption.formatDuration(context, state.initialCachedTimeoutMs)
-            } else {
-                stringResource(R.string.baseline_none_cached)
-            }
-            Text(
-                text = stringResource(R.string.cached_baseline_timeout_format, cachedText),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            OutlinedButton(
-                onClick = onRevertToDefaults,
-                enabled = state.canWriteSettings,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Restore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.revert_baseline_defaults_action))
             }
         }
     }

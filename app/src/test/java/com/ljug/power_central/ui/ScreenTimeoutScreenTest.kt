@@ -29,7 +29,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -51,7 +50,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -74,7 +72,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -89,6 +86,7 @@ class ScreenTimeoutScreenTest {
             isServiceRunning = true,
             currentSystemTimeoutMs = 600_000,
             batteryTimeoutMs = 60_000,
+            powerSaveTimeoutMs = 15_000,
             chargingTimeoutMs = 600_000,
             isCharging = true,
             pluggedSourceDescription = "Plugged In (AC)"
@@ -100,7 +98,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -132,7 +129,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -147,12 +143,11 @@ class ScreenTimeoutScreenTest {
     }
 
     @Test
-    fun revertDefaultsButton_invokesCallback() {
-        var revertClicked = false
+    fun cachedBaselineTimeout_displayedInHeroCard() {
         val state = ScreenTimeoutUiState(
             canWriteSettings = true,
             hasCachedInitialTimeout = true,
-            initialCachedTimeoutMs = 30_000
+            initialCachedTimeoutMs = 1_800_000 // 30m
         )
 
         composeTestRule.setContent {
@@ -161,15 +156,12 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = { revertClicked = true },
                 onDismissMessage = {}
             )
         }
 
-        composeTestRule.onNodeWithText("Revert to System Baseline Defaults")
-            .performScrollTo()
-            .performClick()
-        assertTrue(revertClicked)
+        composeTestRule.onNodeWithText("Cached system baseline timeout: 30m")
+            .assertIsDisplayed()
     }
 
     @Test
@@ -185,7 +177,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
@@ -208,7 +199,6 @@ class ScreenTimeoutScreenTest {
                 onToggleService = {},
                 onSetBatteryTimeout = {},
                 onSetChargingTimeout = {},
-                onRevertToDefaults = {},
                 onDismissMessage = {}
             )
         }
