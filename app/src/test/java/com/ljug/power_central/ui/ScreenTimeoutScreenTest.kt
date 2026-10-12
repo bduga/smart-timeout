@@ -193,4 +193,27 @@ class ScreenTimeoutScreenTest {
         val fiveSecNodes = composeTestRule.onAllNodesWithText("5 seconds")
         fiveSecNodes.assertCountEquals(2)
     }
+
+    @Test
+    fun footerNotice_isDisplayed() {
+        val state = ScreenTimeoutUiState(
+            canWriteSettings = true,
+            currentSystemTimeoutMs = 60_000
+        )
+
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = state,
+                onToggleService = {},
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onRevertToDefaults = {},
+                onDismissMessage = {}
+            )
+        }
+
+        composeTestRule.onNodeWithText("Longer screen timeout will use more battery.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 }

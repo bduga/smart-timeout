@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -151,6 +152,7 @@ fun ScreenTimeoutScreen(
                             state = state,
                             onRevertToDefaults = onRevertToDefaults
                         )
+                        ScreenTimeoutFooter()
                     }
                 }
             } else {
@@ -185,6 +187,7 @@ fun ScreenTimeoutScreen(
                         state = state,
                         onRevertToDefaults = onRevertToDefaults
                     )
+                    ScreenTimeoutFooter()
                 }
             }
         }
@@ -671,5 +674,28 @@ fun DefaultsAndCacheCard(
                 Text(stringResource(R.string.revert_baseline_defaults_action))
             }
         }
+    }
+}
+
+@Composable
+fun ScreenTimeoutFooter(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Info,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.screen_timeout_battery_notice),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

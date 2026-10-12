@@ -72,4 +72,7 @@
     <string name="msg_write_permission_required">Write Settings permission is required</string>
     <string name="msg_defaults_restored">System default timeout restored</string>
     <string name="msg_defaults_restore_failed">Failed to restore defaults</string>
+
+    <!-- Settings Footer Notice -->
+    <string name="screen_timeout_battery_notice">Longer screen timeout will use more battery.</string>
 </resources>
