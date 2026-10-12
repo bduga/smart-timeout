@@ -1,6 +1,6 @@
-# Power Central (`com.ljug.power_central`)
+# SmartTimeout (`com.ljug.power_central`)
 
-**Power Central** is a native Android utility engineered to dynamically manage the global display screen timeout (`Settings.System.SCREEN_OFF_TIMEOUT`) based on real-time device power states (Battery vs. Plugged In), tailored specifically for multi-window, resizable Desktop Mode environments (such as Googlebook).
+**SmartTimeout** is a native Android utility engineered to dynamically manage the global display screen timeout (`Settings.System.SCREEN_OFF_TIMEOUT`) based on real-time device power states (Battery vs. Plugged In), tailored specifically for multi-window, resizable Desktop Mode environments (such as Googlebook).
 
 ---
 
@@ -42,7 +42,7 @@
 ./gradlew assembleDebug
 ```
 The output debug APK will be generated at:
-`app/build/outputs/apk/debug/PowerCentral-debug.apk`
+`app/build/outputs/apk/debug/SmartTimeout-debug.apk`
 
 ---
 

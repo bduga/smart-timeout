@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.ljug.power_central.ui.theme.PowerCentralTheme
+import com.ljug.power_central.ui.theme.SmartTimeoutTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            PowerCentralTheme {
+            SmartTimeoutTheme {
                 val state by viewModel.uiState.collectAsState()
                 ScreenTimeoutScreen(
                     state = state,

@@ -104,7 +104,7 @@ class ScreenTimeoutScreenTest {
         }
 
         // Header branding
-        composeTestRule.onNodeWithText("Power Central").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SmartTimeout").assertIsDisplayed()
 
         // Profile cards
         composeTestRule.onNodeWithText("Battery Profile").assertExists()

@@ -22,7 +22,7 @@ android {
             useSupportLibrary = true
         }
 
-        setProperty("archivesBaseName", "PowerCentral")
+        setProperty("archivesBaseName", "SmartTimeout")
     }
 
     buildTypes {
@@ -39,7 +39,7 @@ android {
         val variant = this
         variant.outputs.all {
             val output = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
-            output?.outputFileName = "PowerCentral-${variant.buildType.name}.apk"
+            output?.outputFileName = "SmartTimeout-${variant.buildType.name}.apk"
         }
     }
     compileOptions {

@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PowerCentral"
+rootProject.name = "SmartTimeout"
 include(":app")

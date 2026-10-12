@@ -44,7 +44,7 @@ private val LightColorScheme = lightColorScheme(
 )
 
 @Composable
-fun PowerCentralTheme(
+fun SmartTimeoutTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
@@ -63,3 +63,10 @@ fun PowerCentralTheme(
         content = content
     )
 }
+
+@Composable
+fun PowerCentralTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit
+) = SmartTimeoutTheme(darkTheme, dynamicColor, content)
