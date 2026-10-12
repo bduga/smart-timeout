@@ -60,6 +60,7 @@
     <string name="timeout_2_minutes">2 minutes</string>
     <string name="timeout_5_minutes">5 minutes</string>
     <string name="timeout_10_minutes">10 minutes</string>
+    <string name="timeout_15_minutes">15 minutes</string>
     <string name="timeout_30_minutes">30 minutes</string>
     <string name="timeout_1_hour">1 hour</string>
     <string name="timeout_24_hours_indefinite">24 hours (Indefinite)</string>

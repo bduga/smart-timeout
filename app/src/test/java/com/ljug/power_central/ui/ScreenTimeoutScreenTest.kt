@@ -57,7 +57,7 @@ class ScreenTimeoutScreenTest {
 
         // Profile options are visible but uneditable (disabled)
         composeTestRule.onAllNodesWithText("15 seconds").onFirst().assertIsNotEnabled()
-        composeTestRule.onNodeWithText("1 hour").assertIsNotEnabled()
+        composeTestRule.onAllNodesWithText("1 hour").onFirst().assertIsNotEnabled()
     }
 
     @Test

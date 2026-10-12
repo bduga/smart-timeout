@@ -178,6 +178,24 @@ class ScreenTimeoutManagerTest {
     }
 
     @Test
+    fun timeoutOptions_includes15MinInAllAnd30Min1HourInBattery() {
+        val batteryOptions = TimeoutOption.getBatteryOptions(isDebug = false)
+        val chargingOptions = TimeoutOption.getChargingOptions(isDebug = false)
+
+        // 15 minutes (900,000ms) in both
+        assertTrue(batteryOptions.any { it.timeoutMs == 900_000 })
+        assertTrue(chargingOptions.any { it.timeoutMs == 900_000 })
+
+        // 30 minutes (1,800,000ms) and 1 hour (3,600,000ms) in battery
+        assertTrue(batteryOptions.any { it.timeoutMs == 1_800_000 })
+        assertTrue(batteryOptions.any { it.timeoutMs == 3_600_000 })
+
+        // charging still has 30 minutes and 1 hour
+        assertTrue(chargingOptions.any { it.timeoutMs == 1_800_000 })
+        assertTrue(chargingOptions.any { it.timeoutMs == 3_600_000 })
+    }
+
+    @Test
     fun actionLogging_recordsBaselineCaptureAndProfileApplication() {
         val fakeLogger = FakeActionLogRepository()
         val loggingManager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences, fakeLogger)

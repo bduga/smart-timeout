@@ -24,7 +24,10 @@ data class TimeoutOption(
                 TimeoutOption(60_000, R.string.timeout_1_minute, "1 minute"),
                 TimeoutOption(120_000, R.string.timeout_2_minutes, "2 minutes"),
                 TimeoutOption(300_000, R.string.timeout_5_minutes, "5 minutes"),
-                TimeoutOption(600_000, R.string.timeout_10_minutes, "10 minutes")
+                TimeoutOption(600_000, R.string.timeout_10_minutes, "10 minutes"),
+                TimeoutOption(900_000, R.string.timeout_15_minutes, "15 minutes"),
+                TimeoutOption(1_800_000, R.string.timeout_30_minutes, "30 minutes"),
+                TimeoutOption(3_600_000, R.string.timeout_1_hour, "1 hour")
             )
             return if (isDebug) listOf(DEBUG_5_SECONDS) + base else base
         }
@@ -35,6 +38,7 @@ data class TimeoutOption(
                 TimeoutOption(120_000, R.string.timeout_2_minutes, "2 minutes"),
                 TimeoutOption(300_000, R.string.timeout_5_minutes, "5 minutes"),
                 TimeoutOption(600_000, R.string.timeout_10_minutes, "10 minutes"),
+                TimeoutOption(900_000, R.string.timeout_15_minutes, "15 minutes"),
                 TimeoutOption(1_800_000, R.string.timeout_30_minutes, "30 minutes"),
                 TimeoutOption(3_600_000, R.string.timeout_1_hour, "1 hour"),
                 TimeoutOption(86_400_000, R.string.timeout_24_hours_indefinite, "24 hours (Indefinite)")
