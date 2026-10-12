@@ -31,6 +31,7 @@ class ScreenTimeoutService : Service() {
     private var powerStateReceiver: BroadcastReceiver? = null
     private var lastChargingState: Boolean? = null
     private var lastPluggedType: Int? = null
+    private var lastPowerSaveState: Boolean? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -72,14 +73,27 @@ class ScreenTimeoutService : Service() {
 
     private fun syncTimeoutToCurrentPowerState(triggeredIntent: Intent? = null, force: Boolean = false) {
         val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent)
-        if (!force && batteryInfo.isCharging == lastChargingState && batteryInfo.pluggedType == lastPluggedType) {
+        val isPowerSave = manager.isPowerSaveActive()
+
+        if (!force &&
+            batteryInfo.isCharging == lastChargingState &&
+            batteryInfo.pluggedType == lastPluggedType &&
+            isPowerSave == lastPowerSaveState
+        ) {
             return
         }
         lastChargingState = batteryInfo.isCharging
         lastPluggedType = batteryInfo.pluggedType
+        lastPowerSaveState = isPowerSave
 
-        manager.applyPowerProfile(batteryInfo.isCharging, batteryInfo.pluggedType)
-        updateForegroundNotification(batteryInfo.getDescription(this))
+        manager.applyPowerProfile(batteryInfo.isCharging, batteryInfo.pluggedType, isPowerSave = isPowerSave)
+
+        val desc = when {
+            batteryInfo.isCharging -> batteryInfo.getDescription(this)
+            isPowerSave -> getString(R.string.power_source_power_saver)
+            else -> batteryInfo.getDescription(this)
+        }
+        updateForegroundNotification(desc)
     }
 
     private fun registerPowerReceiver() {

@@ -27,16 +27,20 @@
     <string name="power_source_plugged_usb">Plugged In (USB)</string>
     <string name="power_source_plugged_wireless">Plugged In (Wireless)</string>
     <string name="power_source_plugged_general">Plugged In (Power Connected)</string>
+    <string name="power_source_power_saver">Power Saver</string>
     <string name="power_source_unknown">Unknown</string>
 
     <!-- OS Policy & Fail-safes -->
     <string name="os_policy_notices_title">OS Policy Notices (No Step-on-Toes)</string>
     <string name="stay_awake_conflict_notice">Developer Option \'Stay Awake\' is active for this charging source. The screen will stay on indefinitely while plugged in regardless of timeout.</string>
-    <string name="power_saver_active_notice">Battery Saver is ON. The system power manager enforces an aggressive display timeout that supersedes custom profiles.</string>
 
     <!-- Battery Profile -->
     <string name="battery_profile_title">Battery Profile</string>
     <string name="battery_profile_desc">Applied when unplugged and running on battery</string>
+
+    <!-- Power Saver Profile -->
+    <string name="power_saver_profile_title">Power Saver Profile</string>
+    <string name="power_saver_profile_desc">Applied automatically when Power Saver (Battery Saver) is active</string>
 
     <!-- Charging Profile -->
     <string name="charging_profile_title">Charging Profile</string>

@@ -12,6 +12,9 @@ interface ScreenTimeoutPreferences {
     fun getBatteryTimeout(): Int
     fun setBatteryTimeout(timeoutMs: Int)
 
+    fun getPowerSaveTimeout(): Int
+    fun setPowerSaveTimeout(timeoutMs: Int)
+
     fun getChargingTimeout(): Int
     fun setChargingTimeout(timeoutMs: Int)
 

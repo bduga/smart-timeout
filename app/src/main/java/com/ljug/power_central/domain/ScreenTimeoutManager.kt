@@ -10,10 +10,14 @@ class ScreenTimeoutManager(
 ) {
 
     /**
-     * Applies the appropriate timeout profile based on current charging state.
+     * Applies the appropriate timeout profile based on current charging and power save states.
      * Caches the system's baseline timeout before making any first-time writes.
      */
-    fun applyPowerProfile(isCharging: Boolean, pluggedType: Int = 0): Boolean {
+    fun applyPowerProfile(
+        isCharging: Boolean,
+        pluggedType: Int = 0,
+        isPowerSave: Boolean = isPowerSaveActive()
+    ): Boolean {
         if (!systemSettingsAdapter.canWriteSettings()) {
             return false
         }
@@ -24,18 +28,21 @@ class ScreenTimeoutManager(
             preferences.setInitialSystemTimeout(currentSystemTimeout)
         }
 
-        // Check if Developer Option STAY_ON_WHILE_PLUGGED_IN is active for current plugged source
-        val hasStayAwakeConflict = checkStayAwakeConflict(isCharging, pluggedType)
+        val targetTimeout = when {
+            isCharging -> preferences.getChargingTimeout()
+            isPowerSave -> preferences.getPowerSaveTimeout()
+            else -> preferences.getBatteryTimeout()
+        }
 
-        val targetTimeout = if (isCharging) {
-            preferences.getChargingTimeout()
-        } else {
-            preferences.getBatteryTimeout()
+        val profileName = when {
+            isCharging -> PROFILE_CHARGING
+            isPowerSave -> PROFILE_POWER_SAVE
+            else -> PROFILE_BATTERY
         }
 
         val success = systemSettingsAdapter.setScreenOffTimeout(targetTimeout)
         if (success) {
-            preferences.setLastAppliedProfile(if (isCharging) PROFILE_CHARGING else PROFILE_BATTERY)
+            preferences.setLastAppliedProfile(profileName)
         }
         return success
     }
@@ -93,5 +100,6 @@ class ScreenTimeoutManager(
     companion object {
         const val PROFILE_BATTERY = "BATTERY"
         const val PROFILE_CHARGING = "CHARGING"
+        const val PROFILE_POWER_SAVE = "POWER_SAVE"
     }
 }

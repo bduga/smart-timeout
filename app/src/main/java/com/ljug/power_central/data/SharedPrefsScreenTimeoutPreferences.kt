@@ -35,6 +35,14 @@ class SharedPrefsScreenTimeoutPreferences(
         prefs.edit().putInt(KEY_BATTERY_TIMEOUT, timeoutMs).apply()
     }
 
+    override fun getPowerSaveTimeout(): Int {
+        return prefs.getInt(KEY_POWER_SAVE_TIMEOUT, DEFAULT_POWER_SAVE_TIMEOUT)
+    }
+
+    override fun setPowerSaveTimeout(timeoutMs: Int) {
+        prefs.edit().putInt(KEY_POWER_SAVE_TIMEOUT, timeoutMs).apply()
+    }
+
     override fun getChargingTimeout(): Int {
         return prefs.getInt(KEY_CHARGING_TIMEOUT, DEFAULT_CHARGING_TIMEOUT)
     }
@@ -63,11 +71,13 @@ class SharedPrefsScreenTimeoutPreferences(
         private const val PREFS_NAME = "screen_timeout_prefs"
         private const val KEY_INITIAL_TIMEOUT = "key_initial_system_timeout"
         private const val KEY_BATTERY_TIMEOUT = "key_battery_timeout_ms"
+        private const val KEY_POWER_SAVE_TIMEOUT = "key_power_save_timeout_ms"
         private const val KEY_CHARGING_TIMEOUT = "key_charging_timeout_ms"
         private const val KEY_SERVICE_ENABLED = "key_service_enabled"
         private const val KEY_LAST_APPLIED_PROFILE = "key_last_applied_profile"
 
         const val DEFAULT_BATTERY_TIMEOUT = 60_000      // 1 minute
+        const val DEFAULT_POWER_SAVE_TIMEOUT = 15_000   // 15 seconds
         const val DEFAULT_CHARGING_TIMEOUT = 600_000    // 10 minutes
     }
 }

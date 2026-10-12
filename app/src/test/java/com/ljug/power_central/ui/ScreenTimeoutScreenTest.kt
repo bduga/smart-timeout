@@ -57,7 +57,7 @@ class ScreenTimeoutScreenTest {
         }
 
         // Profile options are visible but uneditable (disabled)
-        composeTestRule.onNodeWithText("15 seconds").assertIsNotEnabled()
+        composeTestRule.onAllNodesWithText("15 seconds").onFirst().assertIsNotEnabled()
         composeTestRule.onNodeWithText("1 hour").assertIsNotEnabled()
     }
 
@@ -108,8 +108,9 @@ class ScreenTimeoutScreenTest {
         // Header branding
         composeTestRule.onNodeWithText("Power Central").assertIsDisplayed()
 
-        // Battery and Charging cards
+        // Profile cards
         composeTestRule.onNodeWithText("Battery Profile").assertExists()
+        composeTestRule.onNodeWithText("Power Saver Profile").assertExists()
         composeTestRule.onNodeWithText("Charging Profile").assertExists()
 
         // Power state and active timeout
@@ -118,7 +119,7 @@ class ScreenTimeoutScreenTest {
     }
 
     @Test
-    fun failSafesCard_displayedWhenStayAwakeOrPowerSaveActive() {
+    fun failSafesCard_displayedWhenStayAwakeConflict() {
         val state = ScreenTimeoutUiState(
             canWriteSettings = true,
             isStayAwakeConflict = true,
@@ -140,9 +141,9 @@ class ScreenTimeoutScreenTest {
         composeTestRule.onAllNodesWithText("Developer Option 'Stay Awake' is active for this charging source. The screen will stay on indefinitely while plugged in regardless of timeout.")
             .onFirst()
             .assertExists()
-        composeTestRule.onAllNodesWithText("Battery Saver is ON. The system power manager enforces an aggressive display timeout that supersedes custom profiles.")
-            .onFirst()
-            .assertExists()
+        // Obsolete warning must no longer exist
+        composeTestRule.onNodeWithText("Battery Saver is ON. The system power manager enforces an aggressive display timeout that supersedes custom profiles.")
+            .assertDoesNotExist()
     }
 
     @Test
@@ -189,9 +190,9 @@ class ScreenTimeoutScreenTest {
             )
         }
 
-        // 5-second chips exist for both battery and charging profiles in debug builds
+        // 5-second chips exist for battery, power saver, and charging profiles in debug builds
         val fiveSecNodes = composeTestRule.onAllNodesWithText("5 seconds")
-        fiveSecNodes.assertCountEquals(2)
+        fiveSecNodes.assertCountEquals(3)
     }
 
     @Test

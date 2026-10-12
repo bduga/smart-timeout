@@ -26,6 +26,7 @@ class FakeSystemSettingsAdapter(
 
 class FakeTimeoutPreferences(
     private var batteryTimeoutVal: Int = 60_000,
+    private var powerSaveTimeoutVal: Int = 15_000,
     private var chargingTimeoutVal: Int = 600_000,
     private var serviceEnabledVal: Boolean = false,
     private var initialSystemTimeoutVal: Int = -1,
@@ -48,6 +49,12 @@ class FakeTimeoutPreferences(
 
     override fun setBatteryTimeout(timeoutMs: Int) {
         batteryTimeoutVal = timeoutMs
+    }
+
+    override fun getPowerSaveTimeout(): Int = powerSaveTimeoutVal
+
+    override fun setPowerSaveTimeout(timeoutMs: Int) {
+        powerSaveTimeoutVal = timeoutMs
     }
 
     override fun getChargingTimeout(): Int = chargingTimeoutVal

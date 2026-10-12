@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     onToggleService = viewModel::toggleService,
                     onSetBatteryTimeout = viewModel::setBatteryTimeout,
+                    onSetPowerSaveTimeout = viewModel::setPowerSaveTimeout,
                     onSetChargingTimeout = viewModel::setChargingTimeout,
                     onRevertToDefaults = viewModel::revertToSystemDefaults,
                     onDismissMessage = viewModel::dismissUserMessage

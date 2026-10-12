@@ -122,6 +122,42 @@ class ScreenTimeoutManagerTest {
     }
 
     @Test
+    fun powerSaveMode_appliesPowerSaveTimeoutWhenOnBattery() {
+        fakePreferences.setPowerSaveTimeout(15_000)
+        fakePreferences.setBatteryTimeout(60_000)
+        fakeSettingsAdapter.isPowerSave = true
+
+        manager.applyPowerProfile(isCharging = false, pluggedType = 0, isPowerSave = true)
+
+        assertEquals(15_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertEquals(ScreenTimeoutManager.PROFILE_POWER_SAVE, fakePreferences.getLastAppliedProfile())
+    }
+
+    @Test
+    fun powerSaveModeDisabled_appliesBatteryTimeoutWhenOnBattery() {
+        fakePreferences.setPowerSaveTimeout(15_000)
+        fakePreferences.setBatteryTimeout(60_000)
+        fakeSettingsAdapter.isPowerSave = false
+
+        manager.applyPowerProfile(isCharging = false, pluggedType = 0, isPowerSave = false)
+
+        assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertEquals(ScreenTimeoutManager.PROFILE_BATTERY, fakePreferences.getLastAppliedProfile())
+    }
+
+    @Test
+    fun chargingMode_supersedesPowerSaveMode() {
+        fakePreferences.setPowerSaveTimeout(15_000)
+        fakePreferences.setChargingTimeout(600_000)
+        fakeSettingsAdapter.isPowerSave = true
+
+        manager.applyPowerProfile(isCharging = true, pluggedType = 1, isPowerSave = true)
+
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertEquals(ScreenTimeoutManager.PROFILE_CHARGING, fakePreferences.getLastAppliedProfile())
+    }
+
+    @Test
     fun timeoutOptions_debugBuildIncludes5Seconds() {
         val batteryDebug = TimeoutOption.getBatteryOptions(isDebug = true)
         val chargingDebug = TimeoutOption.getChargingOptions(isDebug = true)

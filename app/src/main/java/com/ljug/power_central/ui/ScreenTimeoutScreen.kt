@@ -35,6 +35,7 @@ fun ScreenTimeoutScreen(
     state: ScreenTimeoutUiState,
     onToggleService: (Boolean) -> Unit,
     onSetBatteryTimeout: (Int) -> Unit,
+    onSetPowerSaveTimeout: (Int) -> Unit = {},
     onSetChargingTimeout: (Int) -> Unit,
     onRevertToDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
@@ -143,6 +144,11 @@ fun ScreenTimeoutScreen(
                             enabled = state.canWriteSettings,
                             onSelectTimeout = onSetBatteryTimeout
                         )
+                        PowerSaverProfileCard(
+                            selectedTimeoutMs = state.powerSaveTimeoutMs,
+                            enabled = state.canWriteSettings,
+                            onSelectTimeout = onSetPowerSaveTimeout
+                        )
                         ChargingProfileCard(
                             selectedTimeoutMs = state.chargingTimeoutMs,
                             enabled = state.canWriteSettings,
@@ -177,6 +183,11 @@ fun ScreenTimeoutScreen(
                         selectedTimeoutMs = state.batteryTimeoutMs,
                         enabled = state.canWriteSettings,
                         onSelectTimeout = onSetBatteryTimeout
+                    )
+                    PowerSaverProfileCard(
+                        selectedTimeoutMs = state.powerSaveTimeoutMs,
+                        enabled = state.canWriteSettings,
+                        onSelectTimeout = onSetPowerSaveTimeout
                     )
                     ChargingProfileCard(
                         selectedTimeoutMs = state.chargingTimeoutMs,
@@ -337,10 +348,20 @@ fun StatusHeroCard(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            val icon = when {
+                                state.isCharging -> Icons.Default.Bolt
+                                state.isPowerSaveMode -> Icons.Default.BatterySaver
+                                else -> Icons.Default.BatteryStd
+                            }
+                            val tint = when {
+                                state.isCharging -> Color(0xFF00E5FF)
+                                state.isPowerSaveMode -> Color(0xFFFF7043)
+                                else -> Color(0xFFFFB300)
+                            }
                             Icon(
-                                imageVector = if (state.isCharging) Icons.Default.Bolt else Icons.Default.BatteryStd,
+                                imageVector = icon,
                                 contentDescription = null,
-                                tint = if (state.isCharging) Color(0xFF00E5FF) else Color(0xFFFFB300),
+                                tint = tint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -384,7 +405,7 @@ fun StatusHeroCard(
 
 @Composable
 fun FailSafesCard(state: ScreenTimeoutUiState) {
-    if (!state.isStayAwakeConflict && !state.isPowerSaveMode) return
+    if (!state.isStayAwakeConflict) return
 
     ElevatedCard(
         shape = RoundedCornerShape(16.dp),
@@ -413,39 +434,19 @@ fun FailSafesCard(state: ScreenTimeoutUiState) {
             }
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (state.isStayAwakeConflict) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.stay_awake_conflict_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            if (state.isPowerSaveMode) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(
-                        imageVector = Icons.Default.BatteryAlert,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.power_saver_active_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.stay_awake_conflict_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
             }
         }
     }
@@ -493,6 +494,87 @@ fun BatteryProfileCard(
                     Text(
                         text = if (enabled) {
                             stringResource(R.string.battery_profile_desc)
+                        } else {
+                            stringResource(R.string.uneditable_permission_required)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TimeoutOption.BATTERY_OPTIONS.forEach { option ->
+                    val isSelected = option.timeoutMs == selectedTimeoutMs
+                    FilterChip(
+                        selected = isSelected,
+                        enabled = enabled,
+                        onClick = { onSelectTimeout(option.timeoutMs) },
+                        label = { Text(stringResource(option.labelRes)) },
+                        leadingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else null,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PowerSaverProfileCard(
+    selectedTimeoutMs: Int,
+    enabled: Boolean,
+    onSelectTimeout: (Int) -> Unit
+) {
+    ElevatedCard(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = if (enabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (enabled) 1.dp else 0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (enabled) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.BatterySaver,
+                            contentDescription = null,
+                            tint = if (enabled) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.power_saver_profile_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
+                    )
+                    Text(
+                        text = if (enabled) {
+                            stringResource(R.string.power_saver_profile_desc)
                         } else {
                             stringResource(R.string.uneditable_permission_required)
                         },
