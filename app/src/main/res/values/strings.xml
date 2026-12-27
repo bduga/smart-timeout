@@ -17,6 +17,7 @@
     <!-- Status Hero Card -->
     <string name="dynamic_management_title">Dynamic Management</string>
     <string name="service_active_status">Active • Background Sync Running</string>
+    <string name="service_paused_status">Paused • Permission needed</string>
     <string name="service_inactive_status">Inactive • Stood down</string>
     <string name="power_state_label">POWER STATE</string>
     <string name="active_timeout_label">ACTIVE TIMEOUT</string>
@@ -28,7 +29,6 @@
     <string name="power_source_plugged_wireless">Plugged In (Wireless)</string>
     <string name="power_source_plugged_general">Plugged In (Power Connected)</string>
     <string name="power_source_power_saver">Power Saver</string>
-    <string name="power_source_unknown">Unknown</string>
 
     <!-- OS Policy & Fail-safes -->
     <string name="os_policy_notices_title">OS Policy Notices (No Step-on-Toes)</string>
@@ -47,10 +47,8 @@
     <string name="charging_profile_desc">Applied when connected to AC/USB/Wireless charger</string>
 
     <!-- Baseline Cache & Defaults -->
-    <string name="cached_state_title">Cached State &amp; Baseline Loop</string>
     <string name="baseline_none_cached">None (Baseline timeout will be captured upon activation)</string>
     <string name="cached_baseline_timeout_format">Cached system baseline timeout: %1$s</string>
-    <string name="revert_baseline_defaults_action">Revert to System Baseline Defaults</string>
 
     <!-- Preset Timeout Labels -->
     <string name="timeout_5_seconds">5 seconds</string>
@@ -74,9 +72,9 @@
     <string name="notification_channel_desc">Monitors power state and synchronizes display timeout</string>
     <string name="notification_title_format">Screen Timeout: %1$s</string>
     <string name="notification_content_format">State: %1$s | Dynamic Sync Active</string>
+    <string name="notification_paused_title">Screen Timeout paused</string>
+    <string name="notification_paused_content">Allow Modify system settings to resume</string>
     <string name="msg_write_permission_required">Write Settings permission is required</string>
-    <string name="msg_defaults_restored">System default timeout restored</string>
-    <string name="msg_defaults_restore_failed">Failed to restore defaults</string>
 
     <!-- Settings Footer Notice -->
     <string name="screen_timeout_battery_notice">Longer screen timeout will use more battery.</string>
@@ -95,7 +93,6 @@
     <string name="log_action_timeout_set">Timeout set to %1$s</string>
     <string name="log_action_baseline_captured">Captured baseline timeout (%1$s)</string>
     <string name="log_action_baseline_restored">Restored baseline timeout (%1$s)</string>
-    <string name="log_action_defaults_reverted">Reverted to system baseline defaults</string>
     <string name="log_action_service_enabled">Dynamic management enabled</string>
     <string name="log_action_service_disabled">Dynamic management disabled</string>
     <string name="log_action_battery_preset_changed">Battery profile preset changed to %1$s</string>
@@ -112,4 +109,6 @@
     <string name="log_reason_service_stand_down">Dynamic management stood down</string>
     <string name="log_reason_service_start">Dynamic management started</string>
     <string name="log_reason_initial_capture">Initial baseline loop capture</string>
+    <string name="log_reason_external_change">Timeout changed outside the app</string>
+    <string name="log_reason_notification">Stand Down from notification</string>
 </resources>

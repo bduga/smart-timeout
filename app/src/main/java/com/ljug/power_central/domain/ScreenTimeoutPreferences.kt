@@ -23,4 +23,8 @@ interface ScreenTimeoutPreferences {
 
     fun getLastAppliedProfile(): String?
     fun setLastAppliedProfile(profile: String?)
+
+    /** The timeout this app last wrote to the system, or null if it is not managing it. */
+    fun getLastAppliedTimeout(): Int?
+    fun setLastAppliedTimeout(timeoutMs: Int?)
 }

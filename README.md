@@ -6,11 +6,10 @@
 
 ## ⚡ Core Features
 
-- **Dynamic Power State Synchronization:** Automatically adjusts display timeout on `ACTION_POWER_CONNECTED` and `ACTION_POWER_DISCONNECTED` transitions.
-- **Cached State Baseline Loop:** Safely caches the user's initial system timeout before making any modifications. Automatically restores the original baseline timeout whenever the service is stopped or stood down, with an explicit manual "Revert to System Baseline Defaults" action.
+- **Dynamic Power State Synchronization:** Separate timeouts for plugged in, battery, and Power Saver, applied automatically when the power state changes.
+- **Baseline Restore:** Saves the system timeout when turned on and restores it when turned off. If you change the timeout in Android Settings while the app is on, that becomes the value to restore; the active profile takes over again at the next power change.
 - **OS Conflict Fail-safes ("No Step-on-Toes Policy"):**
   - Detects `Settings.Global.STAY_ON_WHILE_PLUGGED_IN` (Developer Options Stay Awake) and alerts the user to prevent conflicting timeout behavior.
-  - Monitors `PowerManager.isPowerSaveMode()` to respect Android's aggressive system battery saver policies without fighting the OS.
 - **Modern Jetpack Compose & Material 3 UI:**
   - High-contrast Material 3 design with elevated cards, interactive filter chips, and animated states.
   - Responsive multi-window layout adapting seamlessly between compact floating windows and wide desktop dashboards.
@@ -25,12 +24,14 @@
 - **UI Framework:** Jetpack Compose with Material 3 Design
 - **Architecture Pattern:** Clean Architecture (Domain, Data, UI) + MVVM
 - **Background Service:** Android Foreground Service with low-priority ongoing status notification and instant "Stand Down" action.
-- **Broadcast Receivers:** Runtime power receiver + manifest receiver for `BOOT_COMPLETED` and power events.
+- **Broadcast Receivers:** Runtime power receiver in the service + manifest receiver that restarts the service after a reboot or app update.
 - **Testing:** 100% JVM unit testability via `SystemSettingsAdapter` and Robolectric + Jetpack Compose UI test suite.
 
 ---
 
 ## 🚀 Building & Testing
+
+Requires JDK 17 or 21 and an Android SDK (`ANDROID_HOME`) with platform 34.
 
 ### Run Tests
 ```bash

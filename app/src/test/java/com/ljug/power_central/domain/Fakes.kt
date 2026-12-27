@@ -74,6 +74,14 @@ class FakeTimeoutPreferences(
     override fun setLastAppliedProfile(profile: String?) {
         lastAppliedProfileVal = profile
     }
+
+    private var lastAppliedTimeoutVal: Int? = null
+
+    override fun getLastAppliedTimeout(): Int? = lastAppliedTimeoutVal
+
+    override fun setLastAppliedTimeout(timeoutMs: Int?) {
+        lastAppliedTimeoutVal = timeoutMs
+    }
 }
 
 class FakeActionLogRepository : ActionLogRepository {

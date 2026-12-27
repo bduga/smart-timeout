@@ -1,108 +1,103 @@
 package com.ljug.power_central.domain
 
+/** The profile that applies to a power state, and the timeout chosen for it. */
+data class ActiveProfile(val name: String, val timeoutMs: Int)
+
 /**
  * Core business controller for dynamically managing the global screen timeout.
- * Implements the Cached State Loop, Revert-to-Defaults, and OS Conflict Fail-safes.
+ *
+ * The "baseline" is the timeout to restore when management is turned off. It is captured on
+ * activation, follows any change made outside the app, and is cleared once restored.
  */
 class ScreenTimeoutManager(
     private val systemSettingsAdapter: SystemSettingsAdapter,
     private val preferences: ScreenTimeoutPreferences,
-    private val actionLogRepository: ActionLogRepository? = null
+    private val actionLogRepository: ActionLogRepository? = null,
+    private val logText: ActionLogText = ActionLogText.Default
 ) {
 
+    /** Decides which profile applies. Being plugged in takes priority over Power Saver. */
+    fun selectProfile(
+        isCharging: Boolean,
+        isPowerSave: Boolean = isPowerSaveActive()
+    ): ActiveProfile = when {
+        isCharging -> ActiveProfile(PROFILE_CHARGING, preferences.getChargingTimeout())
+        isPowerSave -> ActiveProfile(PROFILE_POWER_SAVE, preferences.getPowerSaveTimeout())
+        else -> ActiveProfile(PROFILE_BATTERY, preferences.getBatteryTimeout())
+    }
+
     /**
-     * Applies the appropriate timeout profile based on current charging and power save states.
-     * Caches the system's baseline timeout before making any first-time writes.
+     * Applies the profile for the given power state, saving the baseline first.
+     * Returns false if the system setting could not be written.
      */
     fun applyPowerProfile(
         isCharging: Boolean,
-        pluggedType: Int = 0,
         isPowerSave: Boolean = isPowerSaveActive(),
-        actionDesc: String? = null,
-        reasonDesc: String? = null,
-        baselineCaptureDesc: String? = null
+        reasonDesc: String? = null
     ): Boolean {
-        if (!systemSettingsAdapter.canWriteSettings()) {
-            return false
+        if (!systemSettingsAdapter.canWriteSettings()) return false
+
+        val currentTimeout = systemSettingsAdapter.getScreenOffTimeout()
+        if (preferences.hasInitialSystemTimeout()) {
+            adoptExternalTimeout()
+        } else {
+            saveBaseline(currentTimeout, logText.initialCaptureReason)
         }
 
-        // Cached State Loop: capture baseline before first modification
-        if (!preferences.hasInitialSystemTimeout()) {
-            val currentSystemTimeout = systemSettingsAdapter.getScreenOffTimeout()
-            preferences.setInitialSystemTimeout(currentSystemTimeout)
-            val captureAction = baselineCaptureDesc ?: "Captured baseline timeout (${currentSystemTimeout / 1000}s)"
-            actionLogRepository?.logAction(
-                action = captureAction,
-                reason = "Initial baseline capture"
-            )
-        }
+        val profile = selectProfile(isCharging, isPowerSave)
+        if (!systemSettingsAdapter.setScreenOffTimeout(profile.timeoutMs)) return false
 
-        val targetTimeout = when {
-            isCharging -> preferences.getChargingTimeout()
-            isPowerSave -> preferences.getPowerSaveTimeout()
-            else -> preferences.getBatteryTimeout()
-        }
-
-        val profileName = when {
-            isCharging -> PROFILE_CHARGING
-            isPowerSave -> PROFILE_POWER_SAVE
-            else -> PROFILE_BATTERY
-        }
-
-        val success = systemSettingsAdapter.setScreenOffTimeout(targetTimeout)
-        if (success) {
-            preferences.setLastAppliedProfile(profileName)
-            val action = actionDesc ?: "Timeout set to ${targetTimeout / 1000}s"
-            val reason = reasonDesc ?: when {
-                isCharging -> "Power connected"
-                isPowerSave -> "Power Saver enabled"
+        val changed = currentTimeout != profile.timeoutMs ||
+            preferences.getLastAppliedProfile() != profile.name
+        preferences.setLastAppliedTimeout(profile.timeoutMs)
+        preferences.setLastAppliedProfile(profile.name)
+        if (changed) {
+            val reason = reasonDesc ?: when (profile.name) {
+                PROFILE_CHARGING -> "Power connected"
+                PROFILE_POWER_SAVE -> "Power Saver enabled"
                 else -> "On battery"
             }
-            actionLogRepository?.logAction(action, reason)
+            actionLogRepository?.logAction(logText.timeoutSet(profile.timeoutMs), reason)
         }
-        return success
+        return true
     }
 
     /**
-     * Stands down the dynamic timeout management and restores the user's cached baseline timeout.
+     * If the system timeout is no longer what this app last wrote, someone else changed it:
+     * remember that value as the one to restore. The active profile is not reapplied here, so
+     * the user's choice stays in effect until the next power change.
      */
-    fun standDownAndRestore(
-        actionDesc: String? = null,
-        reasonDesc: String? = null
-    ): Boolean {
-        if (!systemSettingsAdapter.canWriteSettings()) {
-            return false
+    fun adoptExternalTimeout() {
+        if (!preferences.hasInitialSystemTimeout()) return
+        val lastWritten = preferences.getLastAppliedTimeout() ?: return
+        val current = systemSettingsAdapter.getScreenOffTimeout()
+        if (current != lastWritten && current != preferences.getInitialSystemTimeout()) {
+            saveBaseline(current, logText.externalChangeReason)
         }
-        if (preferences.hasInitialSystemTimeout()) {
-            val initialTimeout = preferences.getInitialSystemTimeout()
-            val success = systemSettingsAdapter.setScreenOffTimeout(initialTimeout)
-            if (success) {
-                val action = actionDesc ?: "Restored baseline timeout (${initialTimeout / 1000}s)"
-                val reason = reasonDesc ?: "Dynamic management stood down"
-                actionLogRepository?.logAction(action, reason)
-            }
-            return success
-        }
-        return false
     }
 
     /**
-     * Explicit user mechanism to revert back to system defaults, clearing all caches
-     * and disabling the dynamic service.
+     * Restores the baseline and forgets it, so the next activation captures a fresh one.
+     * If it cannot be restored now, it is kept for a later attempt.
      */
-    fun revertToSystemDefaults(
-        actionDesc: String? = null,
-        reasonDesc: String? = null
-    ): Boolean {
-        val restored = standDownAndRestore(actionDesc = actionDesc, reasonDesc = reasonDesc)
+    fun standDownAndRestore(): Boolean {
+        if (!systemSettingsAdapter.canWriteSettings()) return false
+        if (!preferences.hasInitialSystemTimeout()) return false
+
+        adoptExternalTimeout()
+        val baseline = preferences.getInitialSystemTimeout()
+        if (!systemSettingsAdapter.setScreenOffTimeout(baseline)) return false
+
         preferences.clearInitialSystemTimeout()
-        preferences.setServiceEnabled(false)
+        preferences.setLastAppliedTimeout(null)
         preferences.setLastAppliedProfile(null)
-        actionLogRepository?.logAction(
-            action = actionDesc ?: "Reverted to system baseline defaults",
-            reason = reasonDesc ?: "User requested revert"
-        )
-        return restored || !systemSettingsAdapter.canWriteSettings()
+        actionLogRepository?.logAction(logText.baselineRestored(baseline), logText.standDownReason)
+        return true
+    }
+
+    private fun saveBaseline(timeoutMs: Int, reason: String) {
+        preferences.setInitialSystemTimeout(timeoutMs)
+        actionLogRepository?.logAction(logText.baselineCaptured(timeoutMs), reason)
     }
 
     /**
@@ -118,7 +113,7 @@ class ScreenTimeoutManager(
             (flags and pluggedType) != 0
         } else {
             // General plugged in flag check
-            flags != 0
+            true
         }
     }
 
