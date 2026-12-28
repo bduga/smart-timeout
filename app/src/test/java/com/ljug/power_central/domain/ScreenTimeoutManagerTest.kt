@@ -32,7 +32,7 @@ class ScreenTimeoutManagerTest {
         assertFalse(fakePreferences.hasInitialSystemTimeout())
 
         // When dynamic service starts / activates charging profile
-        val success = manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        val success = manager.applyPowerProfile(isCharging = true)
 
         assertTrue(success)
         // Verify original 30,000 was cached in preferences
@@ -46,7 +46,7 @@ class ScreenTimeoutManagerTest {
     @Test
     fun standDown_restoresCachedInitialTimeout() {
         // Activate dynamic management and switch to charging
-        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        manager.applyPowerProfile(isCharging = true)
         assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
 
         // When service stands down / stops
@@ -58,33 +58,17 @@ class ScreenTimeoutManagerTest {
     }
 
     @Test
-    fun revertToSystemDefaults_restoresSettingAndClearsCache() {
-        // Activate dynamic management
-        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
-        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
-        assertTrue(fakePreferences.hasInitialSystemTimeout())
-
-        // When user explicitly reverts to system defaults
-        val reverted = manager.revertToSystemDefaults()
-
-        assertTrue(reverted)
-        assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
-        assertFalse(fakePreferences.hasInitialSystemTimeout())
-        assertFalse(fakePreferences.isServiceEnabled())
-    }
-
-    @Test
     fun powerTransitions_switchesBetweenBatteryAndChargingProfiles() {
         // Disconnected (Battery)
-        manager.applyPowerProfile(isCharging = false, pluggedType = 0)
+        manager.applyPowerProfile(isCharging = false)
         assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
 
         // Connected (AC Charging)
-        manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        manager.applyPowerProfile(isCharging = true)
         assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
 
         // Disconnected again (Battery)
-        manager.applyPowerProfile(isCharging = false, pluggedType = 0)
+        manager.applyPowerProfile(isCharging = false)
         assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
     }
 
@@ -92,7 +76,7 @@ class ScreenTimeoutManagerTest {
     fun permissionDenied_doesNotAlterSystemTimeout() {
         fakeSettingsAdapter.canWrite = false
 
-        val success = manager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        val success = manager.applyPowerProfile(isCharging = true)
 
         assertFalse(success)
         assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
@@ -127,7 +111,7 @@ class ScreenTimeoutManagerTest {
         fakePreferences.setBatteryTimeout(60_000)
         fakeSettingsAdapter.isPowerSave = true
 
-        manager.applyPowerProfile(isCharging = false, pluggedType = 0, isPowerSave = true)
+        manager.applyPowerProfile(isCharging = false, isPowerSave = true)
 
         assertEquals(15_000, fakeSettingsAdapter.getScreenOffTimeout())
         assertEquals(ScreenTimeoutManager.PROFILE_POWER_SAVE, fakePreferences.getLastAppliedProfile())
@@ -139,7 +123,7 @@ class ScreenTimeoutManagerTest {
         fakePreferences.setBatteryTimeout(60_000)
         fakeSettingsAdapter.isPowerSave = false
 
-        manager.applyPowerProfile(isCharging = false, pluggedType = 0, isPowerSave = false)
+        manager.applyPowerProfile(isCharging = false, isPowerSave = false)
 
         assertEquals(60_000, fakeSettingsAdapter.getScreenOffTimeout())
         assertEquals(ScreenTimeoutManager.PROFILE_BATTERY, fakePreferences.getLastAppliedProfile())
@@ -151,7 +135,7 @@ class ScreenTimeoutManagerTest {
         fakePreferences.setChargingTimeout(600_000)
         fakeSettingsAdapter.isPowerSave = true
 
-        manager.applyPowerProfile(isCharging = true, pluggedType = 1, isPowerSave = true)
+        manager.applyPowerProfile(isCharging = true, isPowerSave = true)
 
         assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
         assertEquals(ScreenTimeoutManager.PROFILE_CHARGING, fakePreferences.getLastAppliedProfile())
@@ -203,10 +187,7 @@ class ScreenTimeoutManagerTest {
         // Initial apply captures baseline and applies profile
         loggingManager.applyPowerProfile(
             isCharging = true,
-            pluggedType = 1,
-            actionDesc = "Timeout set to 10m",
-            reasonDesc = "Power connected (AC)",
-            baselineCaptureDesc = "Captured baseline timeout (30s)"
+            reasonDesc = "Power connected (AC)"
         )
 
         val logs = fakeLogger.getLogs()
@@ -218,28 +199,76 @@ class ScreenTimeoutManagerTest {
     }
 
     @Test
-    fun actionLogging_recordsStandDownAndRevert() {
+    fun actionLogging_recordsStandDown() {
         val fakeLogger = FakeActionLogRepository()
         val loggingManager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences, fakeLogger)
 
-        loggingManager.applyPowerProfile(isCharging = true, pluggedType = 1)
+        loggingManager.applyPowerProfile(isCharging = true)
         fakeLogger.clearLogs()
 
-        loggingManager.standDownAndRestore(
-            actionDesc = "Restored baseline timeout (30s)",
-            reasonDesc = "Dynamic management stood down"
-        )
+        loggingManager.standDownAndRestore()
         val standDownLogs = fakeLogger.getLogs()
         assertEquals(1, standDownLogs.size)
         assertEquals("Restored baseline timeout (30s)", standDownLogs[0].action)
         assertEquals("Dynamic management stood down", standDownLogs[0].reason)
+    }
 
-        fakeLogger.clearLogs()
-        loggingManager.revertToSystemDefaults(
-            actionDesc = "Reverted to baseline defaults",
-            reasonDesc = "User requested revert"
-        )
-        val revertLogs = fakeLogger.getLogs()
-        assertTrue(revertLogs.any { it.action == "Reverted to baseline defaults" })
+    @Test
+    fun reenabling_afterStandDown_capturesCurrentSystemTimeout() {
+        manager.applyPowerProfile(isCharging = true)
+        manager.standDownAndRestore()
+
+        // User picks a new system timeout while the app is off
+        fakeSettingsAdapter.setScreenOffTimeout(300_000)
+
+        manager.applyPowerProfile(isCharging = true)
+        manager.standDownAndRestore()
+
+        assertEquals(300_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun failedStandDown_keepsBaselineForLater() {
+        manager.applyPowerProfile(isCharging = true)
+        fakeSettingsAdapter.canWrite = false
+
+        assertFalse(manager.standDownAndRestore())
+
+        fakeSettingsAdapter.canWrite = true
+        assertTrue(manager.standDownAndRestore())
+        assertEquals(30_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun externalChangeWhileActive_isRestoredOnStandDown() {
+        manager.applyPowerProfile(isCharging = false)
+
+        fakeSettingsAdapter.setScreenOffTimeout(300_000)
+        manager.standDownAndRestore()
+
+        assertEquals(300_000, fakeSettingsAdapter.getScreenOffTimeout())
+    }
+
+    @Test
+    fun externalChangeWhileActive_survivesProfileSwitch() {
+        manager.applyPowerProfile(isCharging = false)
+
+        fakeSettingsAdapter.setScreenOffTimeout(300_000)
+        manager.applyPowerProfile(isCharging = true)
+
+        assertEquals(600_000, fakeSettingsAdapter.getScreenOffTimeout())
+        assertEquals(300_000, fakePreferences.getInitialSystemTimeout())
+    }
+
+    @Test
+    fun reapplyingSameProfile_doesNotLogAgain() {
+        val logger = FakeActionLogRepository()
+        val loggingManager = ScreenTimeoutManager(fakeSettingsAdapter, fakePreferences, logger)
+
+        loggingManager.applyPowerProfile(isCharging = true)
+        val logged = logger.getLogs().size
+        loggingManager.applyPowerProfile(isCharging = true)
+
+        assertEquals(logged, logger.getLogs().size)
     }
 }

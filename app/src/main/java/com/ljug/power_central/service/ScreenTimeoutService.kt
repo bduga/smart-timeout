@@ -1,127 +1,150 @@
 package com.ljug.power_central.service
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
+import com.ljug.power_central.data.LocalizedActionLogText
+import com.ljug.power_central.data.NotificationAccess
 import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
+import com.ljug.power_central.domain.BatteryInfo
 import com.ljug.power_central.domain.ScreenTimeoutManager
 import com.ljug.power_central.domain.TimeoutOption
 import com.ljug.power_central.ui.MainActivity
 
 class ScreenTimeoutService : Service() {
 
+    private data class PowerSnapshot(val battery: BatteryInfo, val isPowerSave: Boolean)
+
     private lateinit var manager: ScreenTimeoutManager
     private lateinit var preferences: SharedPrefsScreenTimeoutPreferences
     private lateinit var settingsAdapter: AndroidSystemSettingsAdapter
+    private lateinit var actionLogRepository: SharedPrefsActionLogRepository
 
     private var powerStateReceiver: BroadcastReceiver? = null
-    private var lastChargingState: Boolean? = null
-    private var lastPluggedType: Int? = null
-    private var lastPowerSaveState: Boolean? = null
+    private var lastSnapshot: PowerSnapshot? = null
+
+    private val timeoutObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            if (!preferences.isServiceEnabled()) return
+            manager.adoptExternalTimeout()
+            showForegroundNotification()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         settingsAdapter = AndroidSystemSettingsAdapter(this)
         preferences = SharedPrefsScreenTimeoutPreferences(this)
-        val actionLogRepository = SharedPrefsActionLogRepository(this)
-        manager = ScreenTimeoutManager(settingsAdapter, preferences, actionLogRepository)
+        actionLogRepository = SharedPrefsActionLogRepository(this)
+        manager = ScreenTimeoutManager(
+            settingsAdapter, preferences, actionLogRepository, LocalizedActionLogText(this)
+        )
 
-        createNotificationChannel()
+        NotificationAccess(this).createChannel()
         registerPowerReceiver()
+        contentResolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.SCREEN_OFF_TIMEOUT), false, timeoutObserver
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_SERVICE) {
-            preferences.setServiceEnabled(false)
-            stopSelf()
+            standDown()
+            // Only stops the service if no newer start is waiting
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        if (!settingsAdapter.canWriteSettings()) {
-            preferences.setServiceEnabled(false)
-            stopSelf()
+        // A null intent is the system restarting us, which must not turn a disabled service on
+        if (intent != null && intent.action == null) {
+            preferences.setServiceEnabled(true)
+        }
+
+        if (!preferences.isServiceEnabled()) {
+            // Android requires startForeground() after every startForegroundService()
+            showForegroundNotification()
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        if (intent?.action == ACTION_SYNC_STATE) {
-            if (preferences.isServiceEnabled()) {
-                syncTimeoutToCurrentPowerState(force = true)
-            }
+        // Changing notification settings is not a reason to override the current timeout
+        if (intent?.action == ACTION_REFRESH_NOTIFICATION && isManaging) {
+            showForegroundNotification()
             return START_STICKY
         }
 
-        preferences.setServiceEnabled(true)
-
-        // Evaluate instantaneous power state and apply profile
-        syncTimeoutToCurrentPowerState(force = true)
-
+        val reason = if (intent?.action == ACTION_SYNC_STATE) {
+            R.string.log_reason_user_selection
+        } else {
+            R.string.log_reason_service_start
+        }
+        syncTimeoutToCurrentPowerState(reason = getString(reason), force = true)
         return START_STICKY
     }
 
-    private fun syncTimeoutToCurrentPowerState(triggeredIntent: Intent? = null, force: Boolean = false) {
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent)
-        val isPowerSave = manager.isPowerSaveActive()
-
-        if (!force &&
-            batteryInfo.isCharging == lastChargingState &&
-            batteryInfo.pluggedType == lastPluggedType &&
-            isPowerSave == lastPowerSaveState
-        ) {
-            return
+    private fun standDown() {
+        isManaging = false
+        if (preferences.isServiceEnabled()) {
+            // Reached from the notification; the in-app switch disables and logs before stopping us
+            preferences.setServiceEnabled(false)
+            actionLogRepository.logAction(
+                getString(R.string.log_action_service_disabled),
+                getString(R.string.log_reason_notification)
+            )
         }
-        lastChargingState = batteryInfo.isCharging
-        lastPluggedType = batteryInfo.pluggedType
-        lastPowerSaveState = isPowerSave
+        manager.standDownAndRestore()
+    }
 
-        val targetTimeoutMs = when {
-            batteryInfo.isCharging -> preferences.getChargingTimeout()
-            isPowerSave -> preferences.getPowerSaveTimeout()
-            else -> preferences.getBatteryTimeout()
-        }
-        val formattedTimeout = TimeoutOption.formatDuration(this, targetTimeoutMs)
-        val actionText = getString(R.string.log_action_timeout_set, formattedTimeout)
+    private fun syncTimeoutToCurrentPowerState(
+        triggeredIntent: Intent? = null,
+        reason: String? = null,
+        force: Boolean = false
+    ) {
+        if (!preferences.isServiceEnabled()) return
 
-        val reasonText = when {
-            batteryInfo.isCharging -> getString(R.string.log_reason_power_connected, batteryInfo.getDescription(this))
-            isPowerSave -> getString(R.string.log_reason_power_saver_enabled)
-            else -> getString(R.string.log_reason_power_disconnected)
-        }
-
-        val initialTimeout = if (!preferences.hasInitialSystemTimeout()) settingsAdapter.getScreenOffTimeout() else -1
-        val baselineText = if (initialTimeout != -1) {
-            getString(R.string.log_action_baseline_captured, TimeoutOption.formatDuration(this, initialTimeout))
-        } else null
-
-        manager.applyPowerProfile(
-            isCharging = batteryInfo.isCharging,
-            pluggedType = batteryInfo.pluggedType,
-            isPowerSave = isPowerSave,
-            actionDesc = actionText,
-            reasonDesc = reasonText,
-            baselineCaptureDesc = baselineText
+        val snapshot = PowerSnapshot(
+            battery = PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent),
+            isPowerSave = manager.isPowerSaveActive()
         )
+        // After a failed write, keep retrying even if the power state is unchanged
+        if (!force && isManaging && snapshot == lastSnapshot) return
 
-        val desc = when {
-            batteryInfo.isCharging -> batteryInfo.getDescription(this)
-            isPowerSave -> getString(R.string.power_source_power_saver)
-            else -> batteryInfo.getDescription(this)
-        }
-        updateForegroundNotification(desc)
+        val applied = manager.applyPowerProfile(
+            isCharging = snapshot.battery.isCharging,
+            isPowerSave = snapshot.isPowerSave,
+            reasonDesc = reason ?: describeTransition(lastSnapshot, snapshot)
+        )
+        lastSnapshot = snapshot
+        isManaging = showForegroundNotification(snapshot) && applied
+    }
+
+    private fun describeTransition(previous: PowerSnapshot?, current: PowerSnapshot): String = when {
+        current.battery.isCharging ->
+            getString(R.string.log_reason_power_connected, current.battery.getDescription(this))
+        current.isPowerSave -> getString(R.string.log_reason_power_saver_enabled)
+        previous != null && !previous.battery.isCharging && previous.isPowerSave ->
+            getString(R.string.log_reason_power_saver_disabled)
+        else -> getString(R.string.log_reason_power_disconnected)
     }
 
     private fun registerPowerReceiver() {
@@ -135,6 +158,10 @@ class ScreenTimeoutService : Service() {
                         PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
                             syncTimeoutToCurrentPowerState(intent)
                         }
+                        in NotificationAccess.CHANGE_ACTIONS -> {
+                            // Android does not bring the notification back by itself once unblocked
+                            if (preferences.isServiceEnabled()) showForegroundNotification()
+                        }
                     }
                 }
             }
@@ -143,6 +170,7 @@ class ScreenTimeoutService : Service() {
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                NotificationAccess.CHANGE_ACTIONS.forEach(::addAction)
             }
             try {
                 ContextCompat.registerReceiver(
@@ -157,15 +185,37 @@ class ScreenTimeoutService : Service() {
         }
     }
 
-    private fun updateForegroundNotification(powerDesc: String) {
-        val currentTimeoutMs = settingsAdapter.getScreenOffTimeout()
-        val timeoutDesc = TimeoutOption.formatDuration(this, currentTimeoutMs)
-
-        val notification = buildNotification(
-            title = getString(R.string.notification_title_format, timeoutDesc),
-            content = getString(R.string.notification_content_format, powerDesc)
-        )
-        startForeground(NOTIFICATION_ID, notification)
+    /**
+     * Returns false if Android refused, which can happen when it restarts the service while the app
+     * is in the background. The app then starts the service again the next time it is opened.
+     */
+    private fun showForegroundNotification(snapshot: PowerSnapshot? = lastSnapshot): Boolean {
+        val notification = if (settingsAdapter.canWriteSettings()) {
+            val battery = snapshot?.battery ?: PowerStateHelper.getCurrentBatteryInfo(this)
+            val isPowerSave = snapshot?.isPowerSave ?: manager.isPowerSaveActive()
+            val powerDesc = if (!battery.isCharging && isPowerSave) {
+                getString(R.string.power_source_power_saver)
+            } else {
+                battery.getDescription(this)
+            }
+            val timeoutDesc = TimeoutOption.formatDuration(this, settingsAdapter.getScreenOffTimeout())
+            buildNotification(
+                title = getString(R.string.notification_title_format, timeoutDesc),
+                content = getString(R.string.notification_content_format, powerDesc)
+            )
+        } else {
+            buildNotification(
+                title = getString(R.string.notification_paused_title),
+                content = getString(R.string.notification_paused_content)
+            )
+        }
+        return try {
+            startForeground(NOTIFICATION_ID, notification)
+            true
+        } catch (e: IllegalStateException) { // ForegroundServiceStartNotAllowedException, Android 12+
+            Log.w("ScreenTimeoutService", "Foreground start refused", e)
+            false
+        }
     }
 
     private fun buildNotification(title: String, content: String): Notification {
@@ -205,32 +255,11 @@ class ScreenTimeoutService : Service() {
             .build()
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notification_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = getString(R.string.notification_channel_desc)
-                setShowBadge(false)
-            }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }
-    }
-
     override fun onDestroy() {
-        // Cached State Loop: Stand down and restore user baseline timeout
-        val initialTimeout = if (preferences.hasInitialSystemTimeout()) preferences.getInitialSystemTimeout() else -1
-        val restoreAction = if (initialTimeout != -1) {
-            getString(R.string.log_action_baseline_restored, TimeoutOption.formatDuration(this, initialTimeout))
-        } else null
-
-        manager.standDownAndRestore(
-            actionDesc = restoreAction,
-            reasonDesc = getString(R.string.log_reason_service_stand_down)
-        )
+        isManaging = false
+        contentResolver.unregisterContentObserver(timeoutObserver)
+        // Nothing is managing the timeout from here on, so give the user's own value back
+        manager.standDownAndRestore()
 
         powerStateReceiver?.let {
             try {
@@ -250,6 +279,12 @@ class ScreenTimeoutService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_STOP_SERVICE = "com.ljug.power_central.ACTION_STOP_SERVICE"
         const val ACTION_SYNC_STATE = "com.ljug.power_central.ACTION_SYNC_STATE"
+        const val ACTION_REFRESH_NOTIFICATION = "com.ljug.power_central.ACTION_REFRESH_NOTIFICATION"
+
+        /** True while the service is alive and its last timeout write succeeded. */
+        @Volatile
+        var isManaging = false
+            private set
 
         fun start(context: Context) {
             val intent = Intent(context, ScreenTimeoutService::class.java)
@@ -267,12 +302,16 @@ class ScreenTimeoutService : Service() {
             context.startService(intent)
         }
 
-        fun sync(context: Context) {
+        fun sync(context: Context) = sendIfEnabled(context, ACTION_SYNC_STATE)
+
+        fun refreshNotification(context: Context) = sendIfEnabled(context, ACTION_REFRESH_NOTIFICATION)
+
+        private fun sendIfEnabled(context: Context, command: String) {
             val prefs = SharedPrefsScreenTimeoutPreferences(context)
             if (!prefs.isServiceEnabled()) return
 
             val intent = Intent(context, ScreenTimeoutService::class.java).apply {
-                action = ACTION_SYNC_STATE
+                action = command
             }
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

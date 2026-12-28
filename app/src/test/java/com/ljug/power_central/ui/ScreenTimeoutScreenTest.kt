@@ -284,4 +284,22 @@ class ScreenTimeoutScreenTest {
         composeTestRule.onNodeWithText("Clear Log").assertIsDisplayed().performClick()
         assertTrue(clearCalled)
     }
+
+    @Test
+    fun switch_canBeTurnedOffWithoutPermissionAndShowsPaused() {
+        var toggledTo: Boolean? = null
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = ScreenTimeoutUiState(canWriteSettings = false, isServiceRunning = true),
+                onToggleService = { toggledTo = it },
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onDismissMessage = {}
+            )
+        }
+
+        composeTestRule.onNodeWithText("Paused • Permission needed").assertExists()
+        composeTestRule.onNodeWithTag("management_switch").performScrollTo().performClick()
+        assertTrue(toggledTo == false)
+    }
 }

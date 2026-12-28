@@ -25,11 +25,13 @@ object PowerStateHelper {
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         var chargePlug = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
 
-        // Device is considered plugged in if chargePlug is non-zero (AC, USB, Wireless, Dock),
-        // or if Android reports status as CHARGING or FULL.
-        var isCharging = (chargePlug != 0) ||
-                (status == BatteryManager.BATTERY_STATUS_CHARGING) ||
-                (status == BatteryManager.BATTERY_STATUS_FULL)
+        // The plug type is authoritative: a battery can still report FULL just after unplugging.
+        // Fall back to the charge status only if the plug type is missing.
+        var isCharging = if (batteryIntent?.hasExtra(BatteryManager.EXTRA_PLUGGED) == true) {
+            chargePlug != 0
+        } else {
+            status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        }
 
         // Explicit intent action overrides for immediate edge transitions
         if (triggeredIntent != null) {

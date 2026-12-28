@@ -7,11 +7,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.ljug.power_central.data.NotificationAccess
 import com.ljug.power_central.ui.theme.SmartTimeoutTheme
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: ScreenTimeoutViewModel by viewModels()
+
+    private val notificationAccess by lazy { NotificationAccess(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -22,6 +25,7 @@ class MainActivity : ComponentActivity() {
                 ScreenTimeoutScreen(
                     state = state,
                     onToggleService = viewModel::toggleService,
+                    onManageNotification = { startActivity(notificationAccess.settingsIntent()) },
                     onSetBatteryTimeout = viewModel::setBatteryTimeout,
                     onSetPowerSaveTimeout = viewModel::setPowerSaveTimeout,
                     onSetChargingTimeout = viewModel::setChargingTimeout,
@@ -36,6 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Seamlessly refresh when user returns from Android Settings
         viewModel.refreshState()
+        viewModel.ensureServiceRunning()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

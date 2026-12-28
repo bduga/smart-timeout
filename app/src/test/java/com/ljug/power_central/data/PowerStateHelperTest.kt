@@ -90,4 +90,14 @@ class PowerStateHelperTest {
         assertFalse(info.isCharging)
         assertEquals(0, info.pluggedType)
     }
+
+    @Test
+    fun batteryChangedIntent_unpluggedButFull_returnsOnBattery() {
+        val intent = Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+            putExtra(BatteryManager.EXTRA_PLUGGED, 0)
+            putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_FULL)
+        }
+
+        assertFalse(PowerStateHelper.getCurrentBatteryInfo(context, triggeredIntent = intent).isCharging)
+    }
 }

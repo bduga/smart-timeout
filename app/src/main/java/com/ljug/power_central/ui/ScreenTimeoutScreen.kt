@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -44,6 +45,7 @@ import java.util.Locale
 fun ScreenTimeoutScreen(
     state: ScreenTimeoutUiState,
     onToggleService: (Boolean) -> Unit,
+    onManageNotification: () -> Unit = {},
     onSetBatteryTimeout: (Int) -> Unit,
     onSetPowerSaveTimeout: (Int) -> Unit = {},
     onSetChargingTimeout: (Int) -> Unit,
@@ -161,6 +163,7 @@ fun ScreenTimeoutScreen(
                             PermissionCard(context = context)
                         }
                         StatusHeroCard(state = state, onToggleService = onToggleService)
+                        NotificationCard(visible = state.isNotificationVisible, onManage = onManageNotification)
                         FailSafesCard(state = state)
                     }
 
@@ -205,6 +208,7 @@ fun ScreenTimeoutScreen(
                         PermissionCard(context = context)
                     }
                     StatusHeroCard(state = state, onToggleService = onToggleService)
+                    NotificationCard(visible = state.isNotificationVisible, onManage = onManageNotification)
                     FailSafesCard(state = state)
                     BatteryProfileCard(
                         selectedTimeoutMs = state.batteryTimeoutMs,
@@ -318,13 +322,17 @@ fun StatusHeroCard(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (state.isServiceRunning) {
-                            stringResource(R.string.service_active_status)
-                        } else {
-                            stringResource(R.string.service_inactive_status)
+                        text = when {
+                            !state.isServiceRunning -> stringResource(R.string.service_inactive_status)
+                            !state.canWriteSettings -> stringResource(R.string.service_paused_status)
+                            else -> stringResource(R.string.service_active_status)
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (state.isServiceRunning) Color(0xFF00C853) else MaterialTheme.colorScheme.outline
+                        color = when {
+                            !state.isServiceRunning -> MaterialTheme.colorScheme.outline
+                            !state.canWriteSettings -> MaterialTheme.colorScheme.error
+                            else -> Color(0xFF00C853)
+                        }
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     val cachedText = if (state.hasCachedInitialTimeout) {
@@ -341,7 +349,8 @@ fun StatusHeroCard(
                 Switch(
                     checked = state.isServiceRunning,
                     onCheckedChange = onToggleService,
-                    enabled = state.canWriteSettings,
+                    modifier = Modifier.testTag("management_switch"),
+                    enabled = state.canWriteSettings || state.isServiceRunning,
                     thumbContent = if (state.isServiceRunning) {
                         {
                             Icon(
@@ -438,6 +447,37 @@ fun StatusHeroCard(
 }
 
 @Composable
+fun NotificationCard(visible: Boolean, onManage: () -> Unit) {
+    ElevatedCard(
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.notification_option_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(
+                        if (visible) R.string.notification_state_allowed else R.string.notification_state_blocked
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            OutlinedButton(onClick = onManage) {
+                Text(stringResource(R.string.action_manage))
+            }
+        }
+    }
+}
+
+@Composable
 fun FailSafesCard(state: ScreenTimeoutUiState) {
     if (!state.isStayAwakeConflict) return
 
@@ -486,171 +526,72 @@ fun FailSafesCard(state: ScreenTimeoutUiState) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BatteryProfileCard(
     selectedTimeoutMs: Int,
     enabled: Boolean,
     onSelectTimeout: (Int) -> Unit
 ) {
-    ElevatedCard(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (enabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (enabled) 1.dp else 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (enabled) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.BatteryStd,
-                            contentDescription = null,
-                            tint = if (enabled) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = stringResource(R.string.battery_profile_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = if (enabled) {
-                            stringResource(R.string.battery_profile_desc)
-                        } else {
-                            stringResource(R.string.uneditable_permission_required)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TimeoutOption.BATTERY_OPTIONS.forEach { option ->
-                    val isSelected = option.timeoutMs == selectedTimeoutMs
-                    FilterChip(
-                        selected = isSelected,
-                        enabled = enabled,
-                        onClick = { onSelectTimeout(option.timeoutMs) },
-                        label = { Text(stringResource(option.labelRes)) },
-                        leadingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else null,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                }
-            }
-        }
-    }
+    ProfileCard(
+        title = stringResource(R.string.battery_profile_title),
+        description = stringResource(R.string.battery_profile_desc),
+        icon = Icons.Default.BatteryStd,
+        iconBackground = MaterialTheme.colorScheme.secondaryContainer,
+        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+        options = TimeoutOption.BATTERY_OPTIONS,
+        selectedTimeoutMs = selectedTimeoutMs,
+        enabled = enabled,
+        onSelectTimeout = onSelectTimeout
+    )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PowerSaverProfileCard(
     selectedTimeoutMs: Int,
     enabled: Boolean,
     onSelectTimeout: (Int) -> Unit
 ) {
-    ElevatedCard(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (enabled) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (enabled) 1.dp else 0.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (enabled) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.BatterySaver,
-                            contentDescription = null,
-                            tint = if (enabled) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = stringResource(R.string.power_saver_profile_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = if (enabled) {
-                            stringResource(R.string.power_saver_profile_desc)
-                        } else {
-                            stringResource(R.string.uneditable_permission_required)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-                    )
-                }
-            }
+    ProfileCard(
+        title = stringResource(R.string.power_saver_profile_title),
+        description = stringResource(R.string.power_saver_profile_desc),
+        icon = Icons.Default.BatterySaver,
+        iconBackground = MaterialTheme.colorScheme.tertiaryContainer,
+        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+        options = TimeoutOption.BATTERY_OPTIONS,
+        selectedTimeoutMs = selectedTimeoutMs,
+        enabled = enabled,
+        onSelectTimeout = onSelectTimeout
+    )
+}
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TimeoutOption.BATTERY_OPTIONS.forEach { option ->
-                    val isSelected = option.timeoutMs == selectedTimeoutMs
-                    FilterChip(
-                        selected = isSelected,
-                        enabled = enabled,
-                        onClick = { onSelectTimeout(option.timeoutMs) },
-                        label = { Text(stringResource(option.labelRes)) },
-                        leadingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        } else null,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                }
-            }
-        }
-    }
+@Composable
+fun ChargingProfileCard(
+    selectedTimeoutMs: Int,
+    enabled: Boolean,
+    onSelectTimeout: (Int) -> Unit
+) {
+    ProfileCard(
+        title = stringResource(R.string.charging_profile_title),
+        description = stringResource(R.string.charging_profile_desc),
+        icon = Icons.Default.Bolt,
+        iconBackground = MaterialTheme.colorScheme.primaryContainer,
+        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+        options = TimeoutOption.CHARGING_OPTIONS,
+        selectedTimeoutMs = selectedTimeoutMs,
+        enabled = enabled,
+        onSelectTimeout = onSelectTimeout
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChargingProfileCard(
+private fun ProfileCard(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    iconBackground: Color,
+    iconTint: Color,
+    options: List<TimeoutOption>,
     selectedTimeoutMs: Int,
     enabled: Boolean,
     onSelectTimeout: (Int) -> Unit
@@ -667,14 +608,14 @@ fun ChargingProfileCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     shape = CircleShape,
-                    color = if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    color = if (enabled) iconBackground else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
                     modifier = Modifier.size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Default.Bolt,
+                            imageVector = icon,
                             contentDescription = null,
-                            tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.outline,
+                            tint = if (enabled) iconTint else MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -682,14 +623,14 @@ fun ChargingProfileCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = stringResource(R.string.charging_profile_title),
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                     )
                     Text(
                         text = if (enabled) {
-                            stringResource(R.string.charging_profile_desc)
+                            description
                         } else {
                             stringResource(R.string.uneditable_permission_required)
                         },
@@ -705,7 +646,7 @@ fun ChargingProfileCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TimeoutOption.CHARGING_OPTIONS.forEach { option ->
+                options.forEach { option ->
                     val isSelected = option.timeoutMs == selectedTimeoutMs
                     FilterChip(
                         selected = isSelected,

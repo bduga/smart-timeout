@@ -10,11 +10,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
+import com.ljug.power_central.data.NotificationAccess
 import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
@@ -41,6 +43,7 @@ data class ScreenTimeoutUiState(
     val pluggedSourceDescription: String = "Unknown",
     val isStayAwakeConflict: Boolean = false,
     val isPowerSaveMode: Boolean = false,
+    val isNotificationVisible: Boolean = false,
     val userMessage: String? = null,
     val actionLogs: List<ActionLogEntry> = emptyList()
 )
@@ -53,7 +56,10 @@ class ScreenTimeoutViewModel(
     private val settingsAdapter = AndroidSystemSettingsAdapter(context)
     private val preferences = SharedPrefsScreenTimeoutPreferences(context)
     private val actionLogRepository = SharedPrefsActionLogRepository(context)
-    private val manager = ScreenTimeoutManager(settingsAdapter, preferences, actionLogRepository)
+    private val manager = ScreenTimeoutManager(settingsAdapter, preferences)
+
+    private val notificationAccess = NotificationAccess(context).apply { createChannel() }
+    private var wasNotificationVisible = notificationAccess.isVisible()
 
     private val _uiState = MutableStateFlow(ScreenTimeoutUiState())
     val uiState: StateFlow<ScreenTimeoutUiState> = _uiState.asStateFlow()
@@ -65,9 +71,8 @@ class ScreenTimeoutViewModel(
         registerReceivers()
         refreshState()
         viewModelScope.launch {
-            actionLogRepository.observeLogs().collect { logs ->
-                _uiState.update { it.copy(actionLogs = logs) }
-            }
+            // The service logs everything it does, so a new entry also means its state may have changed
+            actionLogRepository.observeLogs().collect { refreshState() }
         }
     }
 
@@ -83,6 +88,7 @@ class ScreenTimeoutViewModel(
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                NotificationAccess.CHANGE_ACTIONS.forEach(::addAction)
             }
             try {
                 ContextCompat.registerReceiver(
@@ -129,6 +135,13 @@ class ScreenTimeoutViewModel(
         val stayAwakeConflict = manager.checkStayAwakeConflict(batteryInfo.isCharging, batteryInfo.pluggedType)
         val powerSave = manager.isPowerSaveActive()
 
+        val notificationVisible = notificationAccess.isVisible()
+        if (notificationVisible && !wasNotificationVisible) {
+            // Android does not bring the notification back by itself once allowed
+            ScreenTimeoutService.refreshNotification(context)
+        }
+        wasNotificationVisible = notificationVisible
+
         val powerDesc = when {
             batteryInfo.isCharging -> batteryInfo.getDescription(context)
             powerSave -> context.getString(R.string.power_source_power_saver)
@@ -149,165 +162,72 @@ class ScreenTimeoutViewModel(
                 pluggedSourceDescription = powerDesc,
                 isStayAwakeConflict = stayAwakeConflict,
                 isPowerSaveMode = powerSave,
+                isNotificationVisible = notificationVisible,
                 actionLogs = logs
             )
         }
     }
 
+    /** Restarts a service that should be running but was killed, or that is waiting for permission. */
+    fun ensureServiceRunning() {
+        if (preferences.isServiceEnabled() &&
+            settingsAdapter.canWriteSettings() &&
+            !ScreenTimeoutService.isManaging
+        ) {
+            ScreenTimeoutService.start(context)
+        }
+    }
+
     fun setBatteryTimeout(timeoutMs: Int) {
         preferences.setBatteryTimeout(timeoutMs)
-        val formatted = TimeoutOption.formatDuration(context, timeoutMs)
-        actionLogRepository.logAction(
-            context.getString(R.string.log_action_battery_preset_changed, formatted),
-            context.getString(R.string.log_reason_user_selection)
+        onPresetChanged(
+            ScreenTimeoutManager.PROFILE_BATTERY, R.string.log_action_battery_preset_changed, timeoutMs
         )
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(context)
-        val isPowerSave = manager.isPowerSaveActive()
-        if (preferences.isServiceEnabled() && !isPowerSave && !batteryInfo.isCharging) {
-            val actionText = context.getString(R.string.log_action_timeout_set, formatted)
-            val reasonText = context.getString(R.string.log_action_battery_preset_changed, formatted)
-            manager.applyPowerProfile(
-                batteryInfo.isCharging,
-                batteryInfo.pluggedType,
-                isPowerSave = false,
-                actionDesc = actionText,
-                reasonDesc = reasonText
-            )
-            ScreenTimeoutService.sync(context)
-        }
-        refreshState()
     }
 
     fun setPowerSaveTimeout(timeoutMs: Int) {
         preferences.setPowerSaveTimeout(timeoutMs)
-        val formatted = TimeoutOption.formatDuration(context, timeoutMs)
-        actionLogRepository.logAction(
-            context.getString(R.string.log_action_power_saver_preset_changed, formatted),
-            context.getString(R.string.log_reason_user_selection)
+        onPresetChanged(
+            ScreenTimeoutManager.PROFILE_POWER_SAVE, R.string.log_action_power_saver_preset_changed, timeoutMs
         )
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(context)
-        val isPowerSave = manager.isPowerSaveActive()
-        if (preferences.isServiceEnabled() && isPowerSave && !batteryInfo.isCharging) {
-            val actionText = context.getString(R.string.log_action_timeout_set, formatted)
-            val reasonText = context.getString(R.string.log_action_power_saver_preset_changed, formatted)
-            manager.applyPowerProfile(
-                batteryInfo.isCharging,
-                batteryInfo.pluggedType,
-                isPowerSave = true,
-                actionDesc = actionText,
-                reasonDesc = reasonText
-            )
-            ScreenTimeoutService.sync(context)
-        }
-        refreshState()
     }
 
     fun setChargingTimeout(timeoutMs: Int) {
         preferences.setChargingTimeout(timeoutMs)
-        val formatted = TimeoutOption.formatDuration(context, timeoutMs)
+        onPresetChanged(
+            ScreenTimeoutManager.PROFILE_CHARGING, R.string.log_action_charging_preset_changed, timeoutMs
+        )
+    }
+
+    private fun onPresetChanged(profile: String, @StringRes logAction: Int, timeoutMs: Int) {
         actionLogRepository.logAction(
-            context.getString(R.string.log_action_charging_preset_changed, formatted),
+            context.getString(logAction, TimeoutOption.formatDuration(context, timeoutMs)),
             context.getString(R.string.log_reason_user_selection)
         )
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(context)
-        val isPowerSave = manager.isPowerSaveActive()
-        if (preferences.isServiceEnabled() && batteryInfo.isCharging) {
-            val actionText = context.getString(R.string.log_action_timeout_set, formatted)
-            val reasonText = context.getString(R.string.log_action_charging_preset_changed, formatted)
-            manager.applyPowerProfile(
-                batteryInfo.isCharging,
-                batteryInfo.pluggedType,
-                isPowerSave = isPowerSave,
-                actionDesc = actionText,
-                reasonDesc = reasonText
-            )
+        val isCharging = PowerStateHelper.getCurrentBatteryInfo(context).isCharging
+        if (manager.selectProfile(isCharging).name == profile) {
             ScreenTimeoutService.sync(context)
         }
         refreshState()
     }
 
+    /** Records the user's choice; the service does the actual applying and restoring. */
     fun toggleService(enabled: Boolean) {
-        if (enabled) {
-            if (!settingsAdapter.canWriteSettings()) {
-                _uiState.update {
-                    it.copy(userMessage = context.getString(R.string.msg_write_permission_required))
-                }
-                return
+        if (enabled && !settingsAdapter.canWriteSettings()) {
+            _uiState.update {
+                it.copy(userMessage = context.getString(R.string.msg_write_permission_required))
             }
-            preferences.setServiceEnabled(true)
-            actionLogRepository.logAction(
-                context.getString(R.string.log_action_service_enabled),
-                context.getString(R.string.log_reason_user_toggle)
-            )
-            ScreenTimeoutService.start(context)
-            val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(context)
-            val isPowerSave = manager.isPowerSaveActive()
-            val targetTimeoutMs = when {
-                batteryInfo.isCharging -> preferences.getChargingTimeout()
-                isPowerSave -> preferences.getPowerSaveTimeout()
-                else -> preferences.getBatteryTimeout()
-            }
-            val formatted = TimeoutOption.formatDuration(context, targetTimeoutMs)
-            val actionText = context.getString(R.string.log_action_timeout_set, formatted)
-            val reasonText = when {
-                batteryInfo.isCharging -> context.getString(R.string.log_reason_power_connected, batteryInfo.getDescription(context))
-                isPowerSave -> context.getString(R.string.log_reason_power_saver_enabled)
-                else -> context.getString(R.string.log_reason_power_disconnected)
-            }
-            val initialTimeout = if (!preferences.hasInitialSystemTimeout()) settingsAdapter.getScreenOffTimeout() else -1
-            val baselineText = if (initialTimeout != -1) {
-                context.getString(R.string.log_action_baseline_captured, TimeoutOption.formatDuration(context, initialTimeout))
-            } else null
-
-            manager.applyPowerProfile(
-                batteryInfo.isCharging,
-                batteryInfo.pluggedType,
-                isPowerSave = isPowerSave,
-                actionDesc = actionText,
-                reasonDesc = reasonText,
-                baselineCaptureDesc = baselineText
-            )
-        } else {
-            preferences.setServiceEnabled(false)
-            actionLogRepository.logAction(
-                context.getString(R.string.log_action_service_disabled),
-                context.getString(R.string.log_reason_user_toggle)
-            )
-            ScreenTimeoutService.stop(context)
-            val initialTimeout = if (preferences.hasInitialSystemTimeout()) preferences.getInitialSystemTimeout() else -1
-            val restoreAction = if (initialTimeout != -1) {
-                context.getString(R.string.log_action_baseline_restored, TimeoutOption.formatDuration(context, initialTimeout))
-            } else null
-
-            manager.standDownAndRestore(
-                actionDesc = restoreAction,
-                reasonDesc = context.getString(R.string.log_reason_service_stand_down)
-            )
+            return
         }
-        refreshState()
-    }
-
-    fun revertToSystemDefaults() {
-        val initialTimeout = if (preferences.hasInitialSystemTimeout()) preferences.getInitialSystemTimeout() else -1
-        val restoreAction = if (initialTimeout != -1) {
-            context.getString(R.string.log_action_baseline_restored, TimeoutOption.formatDuration(context, initialTimeout))
-        } else null
-
-        val success = manager.revertToSystemDefaults(
-            actionDesc = restoreAction ?: context.getString(R.string.log_action_defaults_reverted),
-            reasonDesc = context.getString(R.string.log_reason_user_toggle)
+        preferences.setServiceEnabled(enabled)
+        actionLogRepository.logAction(
+            context.getString(
+                if (enabled) R.string.log_action_service_enabled else R.string.log_action_service_disabled
+            ),
+            context.getString(R.string.log_reason_user_toggle)
         )
-        ScreenTimeoutService.stop(context)
+        if (enabled) ScreenTimeoutService.start(context) else ScreenTimeoutService.stop(context)
         refreshState()
-        _uiState.update {
-            it.copy(
-                userMessage = if (success) {
-                    context.getString(R.string.msg_defaults_restored)
-                } else {
-                    context.getString(R.string.msg_defaults_restore_failed)
-                }
-            )
-        }
     }
 
     fun clearLogs() {

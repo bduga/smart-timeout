@@ -19,9 +19,7 @@ class ScreenTimeoutReceiver : BroadcastReceiver() {
 
         when (action) {
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_POWER_CONNECTED,
-            Intent.ACTION_POWER_DISCONNECTED -> {
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 ScreenTimeoutService.start(context)
             }
         }
