@@ -138,7 +138,7 @@ class ScreenTimeoutViewModel(
         val notificationVisible = notificationAccess.isVisible()
         if (notificationVisible && !wasNotificationVisible) {
             // Android does not bring the notification back by itself once allowed
-            ScreenTimeoutService.refreshNotification(context)
+            ScreenTimeoutService.refresh(context)
         }
         wasNotificationVisible = notificationVisible
 
@@ -168,12 +168,15 @@ class ScreenTimeoutViewModel(
         }
     }
 
-    /** Restarts a service that should be running but was killed, or that is waiting for permission. */
+    /**
+     * Restarts a service that should be running but was killed, or that is waiting for permission.
+     * A running one is asked to recheck the power state in case it missed an event.
+     */
     fun ensureServiceRunning() {
-        if (preferences.isServiceEnabled() &&
-            settingsAdapter.canWriteSettings() &&
-            !ScreenTimeoutService.isManaging
-        ) {
+        if (!preferences.isServiceEnabled() || !settingsAdapter.canWriteSettings()) return
+        if (ScreenTimeoutService.isManaging) {
+            ScreenTimeoutService.refresh(context)
+        } else {
             ScreenTimeoutService.start(context)
         }
     }

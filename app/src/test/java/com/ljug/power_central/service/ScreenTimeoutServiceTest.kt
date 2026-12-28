@@ -5,6 +5,7 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
+import android.os.BatteryManager
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -168,11 +169,59 @@ class ScreenTimeoutServiceTest {
         send(null)
         setSystemTimeout(300_000)
 
-        send("com.ljug.power_central.ACTION_REFRESH_NOTIFICATION", startId = 2)
+        send("com.ljug.power_central.ACTION_REFRESH", startId = 2)
 
         assertEquals(300_000, systemTimeout())
         assertEquals("Screen Timeout: 5m", notificationTitle())
     }
+
+    @Test
+    fun wakingUp_correctsPowerStateMissedWhileAsleep() {
+        send(null)
+        missUnplugEvent()
+
+        broadcast(Intent.ACTION_SCREEN_ON)
+
+        assertEquals(60_000, systemTimeout())
+        assertEquals(
+            "Power disconnected (Running on battery), noticed on wake or app open",
+            log.getLogs().first().reason
+        )
+    }
+
+    @Test
+    fun openingApp_correctsMissedPowerState() {
+        send(null)
+        missUnplugEvent()
+
+        send(ScreenTimeoutService.ACTION_REFRESH, startId = 2)
+
+        assertEquals(60_000, systemTimeout())
+    }
+
+    @Test
+    fun wakingUp_keepsExternallyChosenTimeoutWhenPowerIsUnchanged() {
+        send(null)
+        setSystemTimeout(300_000)
+
+        broadcast(Intent.ACTION_SCREEN_ON)
+
+        assertEquals(300_000, systemTimeout())
+    }
+
+    /** Leaves the service believing it is on USB while Android's current battery state says unplugged. */
+    @Suppress("DEPRECATION")
+    private fun missUnplugEvent() {
+        app.sendStickyBroadcast(batteryIntent(plugged = 0))
+        shadowOf(Looper.getMainLooper()).idle()
+        app.sendBroadcast(batteryIntent(plugged = BatteryManager.BATTERY_PLUGGED_USB))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(600_000, systemTimeout())
+    }
+
+    private fun batteryIntent(plugged: Int) = Intent(Intent.ACTION_BATTERY_CHANGED)
+        .putExtra(BatteryManager.EXTRA_PLUGGED, plugged)
+        .putExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_FULL)
 
     @Test
     @Config(shadows = [ForegroundDeniedShadow::class])
@@ -183,6 +232,33 @@ class ScreenTimeoutServiceTest {
 
         assertTrue(preferences.isServiceEnabled())
         assertFalse(ScreenTimeoutService.isManaging)
+    }
+
+    @Test
+    @Config(shadows = [ForegroundOrderShadow::class])
+    fun start_entersForegroundBeforeDoingOtherWork() {
+        ForegroundOrderShadow.timeoutAtFirstCall = null
+
+        send(null)
+
+        // Android kills the app if this is late, for example while the device is busy booting
+        assertEquals(30_000, ForegroundOrderShadow.timeoutAtFirstCall)
+        assertEquals(60_000, systemTimeout())
+    }
+
+    @Implements(Service::class)
+    class ForegroundOrderShadow : ShadowContextWrapper() {
+        @Implementation
+        @Suppress("UNUSED_PARAMETER")
+        fun startForeground(id: Int, notification: Notification) {
+            val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+            timeoutAtFirstCall = timeoutAtFirstCall
+                ?: Settings.System.getInt(resolver, Settings.System.SCREEN_OFF_TIMEOUT)
+        }
+
+        companion object {
+            var timeoutAtFirstCall: Int? = null
+        }
     }
 
     /** Android refuses foreground starts for services it restarts in the background. */

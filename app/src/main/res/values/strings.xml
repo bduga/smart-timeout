@@ -110,6 +110,7 @@
     <string name="log_reason_power_disconnected">Power disconnected (Running on battery)</string>
     <string name="log_reason_power_saver_enabled">Power Saver mode activated</string>
     <string name="log_reason_power_saver_disabled">Power Saver mode deactivated</string>
+    <string name="log_reason_noticed_late">%1$s, noticed on wake or app open</string>
     <string name="log_reason_user_toggle">User toggle</string>
     <string name="log_reason_user_selection">User selection</string>
     <string name="log_reason_service_stand_down">Dynamic management stood down</string>
