@@ -45,6 +45,7 @@ import java.util.Locale
 fun ScreenTimeoutScreen(
     state: ScreenTimeoutUiState,
     onToggleService: (Boolean) -> Unit,
+    onManageNotification: () -> Unit = {},
     onSetBatteryTimeout: (Int) -> Unit,
     onSetPowerSaveTimeout: (Int) -> Unit = {},
     onSetChargingTimeout: (Int) -> Unit,
@@ -162,6 +163,7 @@ fun ScreenTimeoutScreen(
                             PermissionCard(context = context)
                         }
                         StatusHeroCard(state = state, onToggleService = onToggleService)
+                        NotificationCard(visible = state.isNotificationVisible, onManage = onManageNotification)
                         FailSafesCard(state = state)
                     }
 
@@ -206,6 +208,7 @@ fun ScreenTimeoutScreen(
                         PermissionCard(context = context)
                     }
                     StatusHeroCard(state = state, onToggleService = onToggleService)
+                    NotificationCard(visible = state.isNotificationVisible, onManage = onManageNotification)
                     FailSafesCard(state = state)
                     BatteryProfileCard(
                         selectedTimeoutMs = state.batteryTimeoutMs,
@@ -346,6 +349,7 @@ fun StatusHeroCard(
                 Switch(
                     checked = state.isServiceRunning,
                     onCheckedChange = onToggleService,
+                    modifier = Modifier.testTag("management_switch"),
                     enabled = state.canWriteSettings || state.isServiceRunning,
                     thumbContent = if (state.isServiceRunning) {
                         {
@@ -437,6 +441,37 @@ fun StatusHeroCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationCard(visible: Boolean, onManage: () -> Unit) {
+    ElevatedCard(
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = stringResource(R.string.notification_option_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(
+                        if (visible) R.string.notification_state_allowed else R.string.notification_state_blocked
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            OutlinedButton(onClick = onManage) {
+                Text(stringResource(R.string.action_manage))
             }
         }
     }

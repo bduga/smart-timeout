@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
+import com.ljug.power_central.data.NotificationAccess
 import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
@@ -42,6 +43,7 @@ data class ScreenTimeoutUiState(
     val pluggedSourceDescription: String = "Unknown",
     val isStayAwakeConflict: Boolean = false,
     val isPowerSaveMode: Boolean = false,
+    val isNotificationVisible: Boolean = false,
     val userMessage: String? = null,
     val actionLogs: List<ActionLogEntry> = emptyList()
 )
@@ -55,6 +57,9 @@ class ScreenTimeoutViewModel(
     private val preferences = SharedPrefsScreenTimeoutPreferences(context)
     private val actionLogRepository = SharedPrefsActionLogRepository(context)
     private val manager = ScreenTimeoutManager(settingsAdapter, preferences)
+
+    private val notificationAccess = NotificationAccess(context).apply { createChannel() }
+    private var wasNotificationVisible = notificationAccess.isVisible()
 
     private val _uiState = MutableStateFlow(ScreenTimeoutUiState())
     val uiState: StateFlow<ScreenTimeoutUiState> = _uiState.asStateFlow()
@@ -83,6 +88,7 @@ class ScreenTimeoutViewModel(
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                NotificationAccess.CHANGE_ACTIONS.forEach(::addAction)
             }
             try {
                 ContextCompat.registerReceiver(
@@ -129,6 +135,13 @@ class ScreenTimeoutViewModel(
         val stayAwakeConflict = manager.checkStayAwakeConflict(batteryInfo.isCharging, batteryInfo.pluggedType)
         val powerSave = manager.isPowerSaveActive()
 
+        val notificationVisible = notificationAccess.isVisible()
+        if (notificationVisible && !wasNotificationVisible) {
+            // Android does not bring the notification back by itself once allowed
+            ScreenTimeoutService.refreshNotification(context)
+        }
+        wasNotificationVisible = notificationVisible
+
         val powerDesc = when {
             batteryInfo.isCharging -> batteryInfo.getDescription(context)
             powerSave -> context.getString(R.string.power_source_power_saver)
@@ -149,6 +162,7 @@ class ScreenTimeoutViewModel(
                 pluggedSourceDescription = powerDesc,
                 isStayAwakeConflict = stayAwakeConflict,
                 isPowerSaveMode = powerSave,
+                isNotificationVisible = notificationVisible,
                 actionLogs = logs
             )
         }

@@ -6,6 +6,7 @@
 
     <!-- General Actions -->
     <string name="action_ok">OK</string>
+    <string name="action_manage">Manage</string>
     <string name="action_stand_down">Stand Down</string>
 
     <!-- Permission Onboarding -->
@@ -66,6 +67,11 @@
     <string name="duration_hours_format">%1$dh</string>
     <string name="duration_minutes_format">%1$dm</string>
     <string name="duration_seconds_format">%1$ds</string>
+
+    <!-- Notification Option -->
+    <string name="notification_option_title">Manage persistent notification</string>
+    <string name="notification_state_allowed">Allowed • Shown while Dynamic Management is on</string>
+    <string name="notification_state_blocked">Blocked • Timeouts still change automatically</string>
 
     <!-- Foreground Service & Notifications -->
     <string name="notification_channel_name">Screen Timeout Service</string>

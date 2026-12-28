@@ -8,6 +8,7 @@
 
 - **Dynamic Power State Synchronization:** Separate timeouts for plugged in, battery, and Power Saver, applied automatically when the power state changes.
 - **Baseline Restore:** Saves the system timeout when turned on and restores it when turned off. If you change the timeout in Android Settings while the app is on, that becomes the value to restore; the active profile takes over again at the next power change.
+- **Optional Notification:** Shows whether the service's notification is allowed, with a button that opens its Android settings page. Android does not let an app hide a running service's notification itself.
 - **OS Conflict Fail-safes ("No Step-on-Toes Policy"):**
   - Detects `Settings.Global.STAY_ON_WHILE_PLUGGED_IN` (Developer Options Stay Awake) and alerts the user to prevent conflicting timeout behavior.
 - **Modern Jetpack Compose & Material 3 UI:**

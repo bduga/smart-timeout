@@ -299,7 +299,7 @@ class ScreenTimeoutScreenTest {
         }
 
         composeTestRule.onNodeWithText("Paused • Permission needed").assertExists()
-        composeTestRule.onNode(isToggleable()).performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("management_switch").performScrollTo().performClick()
         assertTrue(toggledTo == false)
     }
 }
