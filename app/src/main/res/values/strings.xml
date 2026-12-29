@@ -90,6 +90,7 @@
     <string name="action_log_button_desc">View Activity Log</string>
     <string name="action_log_empty_title">No activity recorded yet</string>
     <string name="action_log_empty_desc">Actions such as power connections, power saver toggles, and timeout adjustments will be recorded here.</string>
+    <string name="action_log_copy">Copy</string>
     <string name="action_log_clear">Clear Log</string>
     <string name="action_close">Close</string>
     <string name="action_log_reason_prefix">Reason: %1$s</string>

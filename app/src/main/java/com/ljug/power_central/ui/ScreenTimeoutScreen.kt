@@ -26,10 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -699,6 +701,7 @@ fun ActionLogDialog(
     onClearLogs: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val clipboard = LocalClipboardManager.current
     val timeFormat = remember { SimpleDateFormat("MMM d, HH:mm:ss", Locale.getDefault()) }
 
     AlertDialog(
@@ -780,6 +783,13 @@ fun ActionLogDialog(
         },
         dismissButton = {
             if (logs.isNotEmpty()) {
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString(logs.joinToString("\n") {
+                        "${timeFormat.format(Date(it.timestamp))} | ${it.action} | ${it.reason}"
+                    }))
+                }) {
+                    Text(stringResource(R.string.action_log_copy))
+                }
                 TextButton(
                     onClick = onClearLogs,
                     colors = ButtonDefaults.textButtonColors(

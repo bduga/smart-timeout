@@ -98,6 +98,6 @@ class SharedPrefsActionLogRepository(
     companion object {
         const val PREFS_NAME = "power_central_action_logs"
         const val KEY_LOGS = "action_logs_json"
-        const val MAX_ENTRIES = 50
+        const val MAX_ENTRIES = 500
     }
 }

@@ -19,6 +19,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.ljug.power_central.R
 import com.ljug.power_central.data.AndroidSystemSettingsAdapter
+import com.ljug.power_central.data.BatteryDiagnostics
 import com.ljug.power_central.data.LocalizedActionLogText
 import com.ljug.power_central.data.NotificationAccess
 import com.ljug.power_central.data.PowerStateHelper
@@ -34,6 +35,7 @@ class ScreenTimeoutService : Service() {
     private data class PowerSnapshot(val battery: BatteryInfo, val isPowerSave: Boolean)
 
     private lateinit var manager: ScreenTimeoutManager
+    private lateinit var diagnostics: BatteryDiagnostics
     private lateinit var preferences: SharedPrefsScreenTimeoutPreferences
     private lateinit var settingsAdapter: AndroidSystemSettingsAdapter
     private lateinit var actionLogRepository: SharedPrefsActionLogRepository
@@ -59,6 +61,7 @@ class ScreenTimeoutService : Service() {
         )
 
         NotificationAccess(this).createChannel()
+        diagnostics = BatteryDiagnostics(this, actionLogRepository).apply { start() }
         registerPowerReceiver()
         contentResolver.registerContentObserver(
             Settings.System.getUriFor(Settings.System.SCREEN_OFF_TIMEOUT), false, timeoutObserver
@@ -273,6 +276,7 @@ class ScreenTimeoutService : Service() {
     override fun onDestroy() {
         isManaging = false
         contentResolver.unregisterContentObserver(timeoutObserver)
+        diagnostics.stop()
         // Nothing is managing the timeout from here on, so give the user's own value back
         manager.standDownAndRestore()
 

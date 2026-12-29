@@ -302,4 +302,28 @@ class ScreenTimeoutScreenTest {
         composeTestRule.onNodeWithTag("management_switch").performScrollTo().performClick()
         assertTrue(toggledTo == false)
     }
+
+    @Test
+    fun activityLog_copyPutsEntriesOnClipboard() {
+        composeTestRule.setContent {
+            ScreenTimeoutScreen(
+                state = ScreenTimeoutUiState(
+                    canWriteSettings = true,
+                    actionLogs = listOf(ActionLogEntry("1", 1700000000000L, "Timeout set to 10m", "Power connected"))
+                ),
+                onToggleService = {},
+                onSetBatteryTimeout = {},
+                onSetChargingTimeout = {},
+                onDismissMessage = {}
+            )
+        }
+        composeTestRule.onNodeWithTag("action_log_button").performClick()
+
+        composeTestRule.onNodeWithText("Copy").performClick()
+
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val copied = app.getSystemService(android.content.ClipboardManager::class.java)
+            .primaryClip!!.getItemAt(0).text.toString()
+        assertTrue(copied, copied.contains("Timeout set to 10m | Power connected"))
+    }
 }
