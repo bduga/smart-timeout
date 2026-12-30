@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -25,6 +26,7 @@ import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
 import com.ljug.power_central.domain.BatteryInfo
+import com.ljug.power_central.domain.PlugVerifier
 import com.ljug.power_central.domain.ScreenTimeoutManager
 import com.ljug.power_central.domain.TimeoutOption
 import com.ljug.power_central.ui.MainActivity
@@ -40,6 +42,10 @@ class ScreenTimeoutService : Service() {
 
     private var powerStateReceiver: BroadcastReceiver? = null
     private var lastSnapshot: PowerSnapshot? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val plugVerifier = PlugVerifier(SystemClock::uptimeMillis)
+    private val confirmFalsePlug = Runnable { syncTimeoutToCurrentPowerState() }
 
     private val timeoutObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
         override fun onChange(selfChange: Boolean) {
@@ -121,10 +127,7 @@ class ScreenTimeoutService : Service() {
     ) {
         if (!preferences.isServiceEnabled()) return
 
-        val snapshot = PowerSnapshot(
-            battery = PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent),
-            isPowerSave = manager.isPowerSaveActive()
-        )
+        val snapshot = takeSnapshot(triggeredIntent)
         // After a failed write, keep retrying even if the power state is unchanged
         if (!force && isManaging && snapshot == lastSnapshot) return
 
@@ -137,6 +140,14 @@ class ScreenTimeoutService : Service() {
         isManaging = showForegroundNotification(snapshot) && applied
     }
 
+    private fun takeSnapshot(triggeredIntent: Intent? = null): PowerSnapshot {
+        val battery = plugVerifier.verify(PowerStateHelper.getCurrentBatteryInfo(this, triggeredIntent))
+        isFalselyPlugged = plugVerifier.isFalselyPlugged
+        handler.removeCallbacks(confirmFalsePlug)
+        if (plugVerifier.isWaiting) handler.postDelayed(confirmFalsePlug, PlugVerifier.CONFIRM_MS)
+        return PowerSnapshot(battery, manager.isPowerSaveActive())
+    }
+
     /**
      * Compares against Android's current battery state instead of waiting for an event, since plug
      * events can be delayed or missed while the device sleeps. Does nothing if we are up to date,
@@ -144,13 +155,21 @@ class ScreenTimeoutService : Service() {
      */
     private fun recheckPowerState() {
         val previous = lastSnapshot ?: return
-        val current = PowerSnapshot(PowerStateHelper.getCurrentBatteryInfo(this), manager.isPowerSaveActive())
+        val current = takeSnapshot()
         syncTimeoutToCurrentPowerState(
-            reason = getString(R.string.log_reason_noticed_late, describeTransition(previous, current))
+            reason = if (isFalselyPlugged) {
+                describeTransition(previous, current)
+            } else {
+                getString(R.string.log_reason_noticed_late, describeTransition(previous, current))
+            }
         )
     }
 
     private fun describeTransition(previous: PowerSnapshot?, current: PowerSnapshot): String = when {
+        isFalselyPlugged -> getString(
+            R.string.log_reason_false_plug,
+            PowerStateHelper.getCurrentBatteryInfo(this).getDescription(this)
+        )
         current.battery.isCharging ->
             getString(R.string.log_reason_power_connected, current.battery.getDescription(this))
         current.isPowerSave -> getString(R.string.log_reason_power_saver_enabled)
@@ -206,7 +225,7 @@ class ScreenTimeoutService : Service() {
      */
     private fun showForegroundNotification(snapshot: PowerSnapshot? = lastSnapshot): Boolean {
         val notification = if (settingsAdapter.canWriteSettings()) {
-            val battery = snapshot?.battery ?: PowerStateHelper.getCurrentBatteryInfo(this)
+            val battery = snapshot?.battery ?: takeSnapshot().battery
             val isPowerSave = snapshot?.isPowerSave ?: manager.isPowerSaveActive()
             val powerDesc = if (!battery.isCharging && isPowerSave) {
                 getString(R.string.power_source_power_saver)
@@ -272,6 +291,8 @@ class ScreenTimeoutService : Service() {
 
     override fun onDestroy() {
         isManaging = false
+        isFalselyPlugged = false
+        handler.removeCallbacks(confirmFalsePlug)
         contentResolver.unregisterContentObserver(timeoutObserver)
         // Nothing is managing the timeout from here on, so give the user's own value back
         manager.standDownAndRestore()
@@ -299,6 +320,11 @@ class ScreenTimeoutService : Service() {
         /** True while the service is alive and its last timeout write succeeded. */
         @Volatile
         var isManaging = false
+            private set
+
+        /** True while Android reports power although the battery has been draining for a while. */
+        @Volatile
+        var isFalselyPlugged = false
             private set
 
         fun start(context: Context) {

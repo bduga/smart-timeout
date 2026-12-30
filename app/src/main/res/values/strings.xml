@@ -90,6 +90,7 @@
     <string name="action_log_button_desc">View Activity Log</string>
     <string name="action_log_empty_title">No activity recorded yet</string>
     <string name="action_log_empty_desc">Actions such as power connections, power saver toggles, and timeout adjustments will be recorded here.</string>
+    <string name="action_log_copy">Copy</string>
     <string name="action_log_clear">Clear Log</string>
     <string name="action_close">Close</string>
     <string name="action_log_reason_prefix">Reason: %1$s</string>
@@ -110,6 +111,7 @@
     <string name="log_reason_power_disconnected">Power disconnected (Running on battery)</string>
     <string name="log_reason_power_saver_enabled">Power Saver mode activated</string>
     <string name="log_reason_power_saver_disabled">Power Saver mode deactivated</string>
+    <string name="log_reason_false_plug">Battery is draining, although Android reports: %1$s</string>
     <string name="log_reason_noticed_late">%1$s, noticed on wake or app open</string>
     <string name="log_reason_user_toggle">User toggle</string>
     <string name="log_reason_user_selection">User selection</string>

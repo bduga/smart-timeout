@@ -21,6 +21,8 @@ import com.ljug.power_central.data.PowerStateHelper
 import com.ljug.power_central.data.SharedPrefsActionLogRepository
 import com.ljug.power_central.data.SharedPrefsScreenTimeoutPreferences
 import com.ljug.power_central.domain.ActionLogEntry
+import com.ljug.power_central.domain.BatteryInfo
+import com.ljug.power_central.domain.PlugVerifier
 import com.ljug.power_central.domain.ScreenTimeoutManager
 import com.ljug.power_central.domain.TimeoutOption
 import com.ljug.power_central.service.ScreenTimeoutService
@@ -120,6 +122,14 @@ class ScreenTimeoutViewModel(
         }
     }
 
+    /** The service may have found that the power connection Android reports is not real. */
+    private fun currentBattery(triggeredIntent: Intent? = null): BatteryInfo =
+        if (ScreenTimeoutService.isFalselyPlugged) {
+            PlugVerifier.ON_BATTERY
+        } else {
+            PowerStateHelper.getCurrentBatteryInfo(context, triggeredIntent)
+        }
+
     fun refreshState(triggeredIntent: Intent? = null) {
         val canWrite = settingsAdapter.canWriteSettings()
         val currentTimeout = settingsAdapter.getScreenOffTimeout()
@@ -131,7 +141,7 @@ class ScreenTimeoutViewModel(
         val cachedInitial = preferences.getInitialSystemTimeout()
         val logs = actionLogRepository.getLogs()
 
-        val batteryInfo = PowerStateHelper.getCurrentBatteryInfo(context, triggeredIntent)
+        val batteryInfo = currentBattery(triggeredIntent)
         val stayAwakeConflict = manager.checkStayAwakeConflict(batteryInfo.isCharging, batteryInfo.pluggedType)
         val powerSave = manager.isPowerSaveActive()
 
@@ -207,7 +217,7 @@ class ScreenTimeoutViewModel(
             context.getString(logAction, TimeoutOption.formatDuration(context, timeoutMs)),
             context.getString(R.string.log_reason_user_selection)
         )
-        val isCharging = PowerStateHelper.getCurrentBatteryInfo(context).isCharging
+        val isCharging = currentBattery().isCharging
         if (manager.selectProfile(isCharging).name == profile) {
             ScreenTimeoutService.sync(context)
         }

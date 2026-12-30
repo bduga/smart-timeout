@@ -33,11 +33,14 @@ object PowerStateHelper {
             status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
         }
 
+        var isDischarging = status == BatteryManager.BATTERY_STATUS_DISCHARGING
+
         // Explicit intent action overrides for immediate edge transitions
         if (triggeredIntent != null) {
             when (triggeredIntent.action) {
                 Intent.ACTION_POWER_CONNECTED -> {
                     isCharging = true
+                    isDischarging = false // The status lags behind a fresh connection
                     if (chargePlug == 0) {
                         chargePlug = BatteryManager.BATTERY_PLUGGED_AC
                     }
@@ -51,7 +54,8 @@ object PowerStateHelper {
 
         return BatteryInfo(
             isCharging = isCharging,
-            pluggedType = chargePlug
+            pluggedType = chargePlug,
+            isDischarging = isDischarging
         )
     }
 }

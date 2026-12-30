@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContextWrapper
+import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -207,6 +208,56 @@ class ScreenTimeoutServiceTest {
         broadcast(Intent.ACTION_SCREEN_ON)
 
         assertEquals(300_000, systemTimeout())
+    }
+
+    @Test
+    fun pluggedInButDraining_switchesToBatteryAfterAWhile() {
+        stickyBattery(BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_STATUS_FULL)
+        send(null)
+        assertEquals(600_000, systemTimeout())
+
+        stickyBattery(BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        assertEquals(600_000, systemTimeout())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+
+        assertEquals(60_000, systemTimeout())
+        assertTrue(ScreenTimeoutService.isFalselyPlugged)
+        assertTrue(log.getLogs().any {
+            it.reason == "Battery is draining, although Android reports: Plugged In (USB)"
+        })
+    }
+
+    @Test
+    fun genuinePlugIn_isNotMistakenForFalseOne() {
+        stickyBattery(0, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        send(null)
+
+        broadcast(Intent.ACTION_POWER_CONNECTED)
+        stickyBattery(BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        stickyBattery(BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_STATUS_CHARGING)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+
+        assertEquals(600_000, systemTimeout())
+        assertFalse(ScreenTimeoutService.isFalselyPlugged)
+    }
+
+    @Test
+    fun realUnplugAfterFalsePlug_keepsExternallyChosenTimeout() {
+        stickyBattery(BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_STATUS_DISCHARGING)
+        send(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
+        setSystemTimeout(300_000)
+
+        broadcast(Intent.ACTION_POWER_DISCONNECTED)
+
+        assertEquals(300_000, systemTimeout())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stickyBattery(plugged: Int, status: Int) {
+        app.sendStickyBroadcast(batteryIntent(plugged).putExtra(BatteryManager.EXTRA_STATUS, status))
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     /** Leaves the service believing it is on USB while Android's current battery state says unplugged. */
