@@ -26,6 +26,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -61,6 +62,20 @@ class MainActivityTest {
             val started = shadowOf(app).nextStartedService
             assertEquals(ScreenTimeoutService::class.java.name, started?.component?.className)
         }
+    }
+
+    @Test
+    fun opening_asksRunningServiceToRecheckPowerState() {
+        preferences.setServiceEnabled(true)
+        val service = Robolectric.buildService(ScreenTimeoutService::class.java, Intent()).create().startCommand(0, 1)
+
+        launch {
+            assertEquals(
+                ScreenTimeoutService.ACTION_REFRESH,
+                shadowOf(app).nextStartedService?.action
+            )
+        }
+        service.destroy()
     }
 
     @Test
@@ -131,7 +146,7 @@ class MainActivityTest {
 
             composeRule.onNodeWithText(VISIBLE).assertExists()
             assertEquals(
-                ScreenTimeoutService.ACTION_REFRESH_NOTIFICATION,
+                ScreenTimeoutService.ACTION_REFRESH,
                 shadowOf(app).nextStartedService?.action
             )
         }
