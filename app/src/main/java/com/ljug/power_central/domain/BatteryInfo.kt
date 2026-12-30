@@ -7,7 +7,9 @@ import com.ljug.power_central.R
 
 data class BatteryInfo(
     val isCharging: Boolean,
-    val pluggedType: Int
+    val pluggedType: Int,
+    /** Android says the battery is draining, which contradicts [isCharging] if it lasts. */
+    val isDischarging: Boolean = false
 ) {
     @get:StringRes
     val descriptionResId: Int
